@@ -146,9 +146,15 @@
 
                 <Border Grid.Row="3" Height="1" Background="{DynamicResource ControlBorderBrush}"/>
 
-                <Button x:Name="CancelDownloadButton" Grid.Row="4" Content="Cancel"
-                        Width="110" Height="28" Margin="0,10,0,12" HorizontalAlignment="Center"
-                        Click="CancelDownloadButton_Click"/>
+                <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Center"
+                            Margin="0,10,0,12">
+                    <Button x:Name="PauseButton" Content="Pause"
+                            Width="110" Height="28" Margin="0,0,8,0"
+                            Click="PauseButton_Click"/>
+                    <Button x:Name="CancelDownloadButton" Content="Cancel"
+                            Width="110" Height="28"
+                            Click="CancelDownloadButton_Click"/>
+                </StackPanel>
             </Grid>
         </Border>
     </Grid>

@@ -8,6 +8,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using System.Windows.Shell;
 using Core;
 
 namespace GUI.Views
@@ -16,8 +17,12 @@ namespace GUI.Views
     {
         public event EventHandler<DownloadOutcome>? Finished;
 
+        /// Raised when the run is paused or resumed, so the shell can persist the new state
+        public event EventHandler? PauseToggled;
+
         public ObservableCollection<ActiveDownloadRow> ActiveDownloads { get; } = new();
 
+        private readonly PauseGate pause = new();
         private CancellationTokenSource? cancellation;
         private bool isRunning;
 
@@ -28,6 +33,39 @@ namespace GUI.Views
         }
 
         public bool IsRunning => isRunning;
+
+        public bool IsPaused => pause.IsPaused;
+
+        /// Where this run writes, kept so concurrent downloads can be checked for overlap
+        public string SavePath { get; private set; } = "";
+
+        /// What the tab is called while this run is alive
+        public string Label { get; private set; } = "Download";
+
+        #region pause
+        private void PauseButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!isRunning) return;
+
+            if (pause.IsPaused) pause.Resume();
+            else pause.Pause();
+
+            ApplyPauseState();
+            PauseToggled?.Invoke(this, EventArgs.Empty);
+        }
+
+        private void ApplyPauseState()
+        {
+            bool paused = pause.IsPaused;
+
+            PauseButton.Content = paused ? "Resume" : "Pause";
+            HeadingText.Text = paused ? $"Paused - {Label}" : $"Downloading {Label}";
+            TaskbarProgress.ReportDownload(this, DownloadBar.Value / 100, ProgressState());
+        }
+
+        private TaskbarItemProgressState ProgressState() =>
+            pause.IsPaused ? TaskbarItemProgressState.Paused : TaskbarItemProgressState.Normal;
+        #endregion
 
         public bool RequestCancel(bool confirm = true)
         {
@@ -51,32 +89,115 @@ namespace GUI.Views
 
             CancelDownloadButton.IsEnabled = false;
             CancelDownloadButton.Content = "Cancelling...";
-            TaskbarProgress.Paused(DownloadBar.Value / 100);
+            PauseButton.IsEnabled = false;
+            TaskbarProgress.ReportDownload(this, DownloadBar.Value / 100, TaskbarItemProgressState.Paused);
+
+            // A paused worker would otherwise sit on the latch instead of noticing the cancel
+            pause.Resume();
             cancellation.Cancel();
             return true;
+        }
+
+        /// Picks up a download that was still alive when the app last closed. The manifest is not
+        /// stored, so the package is fetched again and narrowed back down to the saved files
+        public async Task RestoreAsync(DownloadSession session)
+        {
+            isRunning = true;
+            cancellation ??= new CancellationTokenSource();
+            SavePath = session.SavePath;
+            Label = session.SourceTitle;
+
+            if (session.Paused)
+                pause.Pause();
+
+            HeadingText.Text = $"Restoring {session.SourceTitle}";
+            DownloadText.Text = "Fetching the file list...";
+            DownloadDetail.Text = "";
+            ActiveFilesEmpty.Text = "This can take a moment.";
+            ActiveFilesEmpty.Visibility = Visibility.Visible;
+            PauseButton.IsEnabled = false;
+            PauseButton.Content = session.Paused ? "Resume" : "Pause";
+
+            DownloadRequest request;
+            try
+            {
+                var (assets, url) = await PackageLoader.LoadAsync(session.Selection!);
+
+                var wanted = new HashSet<string>(session.AssetNames, StringComparer.Ordinal);
+                var picked = assets.Where(a => wanted.Contains(a.AssetName)).ToList();
+
+                if (picked.Count == 0)
+                    throw new InvalidOperationException("None of the saved files are in this package any more.");
+
+                request = new DownloadRequest(picked, picked.Sum(a => Math.Max(0, a.AssetSize)),
+                    url, session.SourceTitle, session.Selection!);
+            }
+            catch (Exception ex) when (cancellation is not { IsCancellationRequested: true })
+            {
+                isRunning = false;
+                cancellation?.Dispose();
+                cancellation = null;
+                Console.WriteLine($"Could not restore '{session.SourceTitle}': {ex}");
+
+                HeadingText.Text = "Could not be restored";
+                ActiveFilesEmpty.Text = ex.Message;
+                PauseButton.IsEnabled = false;
+                CancelDownloadButton.Content = "Close";
+
+                ThemedDialog.Show($"'{session.SourceTitle}' could not be picked up again.\n\n{ex.Message}\n\n" +
+                                  "It will be tried again on next launch. Close its tab to forget it.",
+                    "Restore failed", MessageBoxButton.OK, MessageBoxImage.Warning);
+
+                // Kept on disk, so a passing network problem does not throw the download away
+                Finished?.Invoke(this, DownloadOutcome.RestoreFailed);
+                return;
+            }
+            catch (Exception ex)
+            {
+                // Cancelled while fetching, so the failure does not matter any more
+                Console.WriteLine($"Restore of '{session.SourceTitle}' failed after cancel: {ex.Message}");
+                request = null!;
+            }
+
+            if (cancellation is { IsCancellationRequested: true })
+            {
+                // RequestCancel already claimed a taskbar slot, and RunAsync is not there to free it
+                cancellation.Dispose();
+                cancellation = null;
+                isRunning = false;
+                TaskbarProgress.EndDownload(this);
+                Finished?.Invoke(this, DownloadOutcome.Cancelled);
+                return;
+            }
+
+            await RunAsync(request, session.SavePath);
         }
 
         public async Task RunAsync(DownloadRequest request, string savePath)
         {
             isRunning = true;
-            cancellation = new CancellationTokenSource();
-            TaskbarProgress.DownloadActive = true;
+            cancellation ??= new CancellationTokenSource();
+            SavePath = savePath;
+            Label = request.SourceTitle;
 
-            HeadingText.Text = $"Downloading {request.SourceTitle}";
+            HeadingText.Text = pause.IsPaused ? $"Paused - {Label}" : $"Downloading {Label}";
+            PauseButton.IsEnabled = true;
+            PauseButton.Content = pause.IsPaused ? "Resume" : "Pause";
             CancelDownloadButton.IsEnabled = true;
             CancelDownloadButton.Content = "Cancel";
             DownloadBar.Value = 0;
             DownloadText.Text = "Starting...";
             DownloadDetail.Text = "";
             ActiveDownloads.Clear();
+            ActiveFilesEmpty.Text = "Preparing...";
             ActiveFilesEmpty.Visibility = Visibility.Visible;
             ResetMeters();
-            TaskbarProgress.Set(0);
+            TaskbarProgress.ReportDownload(this, 0, ProgressState());
 
             var progress = new Progress<DownloadProgress>(p =>
             {
                 DownloadBar.Value = p.Fraction * 100;
-                TaskbarProgress.Set(p.Fraction);
+                TaskbarProgress.ReportDownload(this, p.Fraction, ProgressState());
 
                 string speed = p.BytesPerSecond > 0 ? $"{Utils.FormatSize((long)p.BytesPerSecond)}/s" : "--";
                 string eta = p.Eta is { } left && left > TimeSpan.Zero ? FormatEta(left) : "--";
@@ -97,7 +218,8 @@ namespace GUI.Views
             {
                 var downloader = new Download();
                 result = await downloader.DownloadFilesAsync(
-                    request.Assets, request.DownloadUrl, progress, savePath, cancellation.Token);
+                    request.Assets, request.DownloadUrl, progress, savePath, cancellation.Token,
+                    new DownloadOptions { Pause = pause });
             }
             catch (Exception ex)
             {
@@ -109,10 +231,12 @@ namespace GUI.Views
                 cancellation.Dispose();
                 cancellation = null;
                 isRunning = false;
-                TaskbarProgress.DownloadActive = false;
-                TaskbarProgress.Clear();
+                pause.Resume();
+                TaskbarProgress.EndDownload(this,
+                    failed: result == null || (!result.Cancelled && !result.AllSucceeded));
 
                 ActiveDownloads.Clear();
+                PauseButton.IsEnabled = false;
                 CancelDownloadButton.IsEnabled = true;
                 CancelDownloadButton.Content = "Close";
             }
@@ -122,7 +246,6 @@ namespace GUI.Views
                 HeadingText.Text = "Download failed";
                 ActiveFilesEmpty.Text = fatal.Message;
                 ActiveFilesEmpty.Visibility = Visibility.Visible;
-                TaskbarProgress.Error(1);
                 ThemedDialog.Show($"The download could not be started.\n\n{fatal.Message}",
                     "Download failed", MessageBoxButton.OK, MessageBoxImage.Error);
                 Finished?.Invoke(this, DownloadOutcome.Failed);
@@ -160,7 +283,6 @@ namespace GUI.Views
             HeadingText.Text = "Finished with errors";
             ActiveFilesEmpty.Text = $"{result.Succeeded} completed, {result.Failures.Count} failed. See the console tab.";
             ActiveFilesEmpty.Visibility = Visibility.Visible;
-            TaskbarProgress.Error(1);
 
             var sample = string.Join("\n", result.Failures.Take(10).Select(f => $"- {Shorten(f.AssetName)}: {f.Reason}"));
             if (result.Failures.Count > 10)
@@ -278,6 +400,9 @@ namespace GUI.Views
         CompletedWithErrors,
         Cancelled,
         Failed,
-        Dismissed
+        Dismissed,
+
+        /// Could not be picked up from a previous run; the saved session is kept
+        RestoreFailed
     }
 }

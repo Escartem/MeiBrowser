@@ -16,6 +16,10 @@ namespace GUI
         {
             get
             {
+                // Private builds carry their own manifest, the fields below are empty
+                if (!string.IsNullOrEmpty(StokenData))
+                    return "Private build";
+
                 string game = Game switch
                 {
                     "hk4e" => "Genshin",
@@ -37,5 +41,6 @@ namespace GUI
         IReadOnlyList<SophonManifestAssetProperty> Assets,
         long TotalSize,
         string DownloadUrl,
-        string SourceTitle);
+        string SourceTitle,
+        PackageSelection Selection);
 }

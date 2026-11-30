@@ -12,6 +12,7 @@ namespace GUI
         private static readonly Brush VerifyBrush = new SolidColorBrush(Color.FromRgb(0xC0, 0x8A, 0xFF));
         private static readonly Brush RetryBrush = new SolidColorBrush(Color.FromRgb(0xFF, 0xB2, 0x4C));
         private static readonly Brush FailedBrush = new SolidColorBrush(Color.FromRgb(0xFF, 0x6B, 0x6B));
+        private static readonly Brush PausedBrush = new SolidColorBrush(Color.FromRgb(0x9A, 0x9A, 0x9A));
 
         public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -64,6 +65,11 @@ namespace GUI
                 case DownloadFileState.Retrying:
                     StatusBrush = RetryBrush;
                     Status = $"retrying{retry}";
+                    break;
+
+                case DownloadFileState.Paused:
+                    StatusBrush = PausedBrush;
+                    Status = "paused";
                     break;
 
                 case DownloadFileState.Failed:

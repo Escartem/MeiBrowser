@@ -95,6 +95,7 @@ namespace Core
                     for (int attempt = 1; attempt <= options.MaxAttemptsPerFile; attempt++)
                     {
                         ct.ThrowIfCancellationRequested();
+                        await WaitWhilePausedAsync(options, scope, ct);
                         scope.Rewind();
                         scope.SetAttempt(attempt);
                         scope.SetState(DownloadFileState.Downloading);
@@ -147,6 +148,24 @@ namespace Core
                 Console.WriteLine($"Done with {failures.Count} failure(s) out of {files.Count}.");
 
             return new DownloadResult(cancelled ? 0 : succeeded, skipped, failures.ToList(), cancelled);
+        }
+
+        /// Holds the calling worker while the run is paused
+        private static async Task WaitWhilePausedAsync(
+            DownloadOptions options, ProgressTracker.FileScope scope, CancellationToken ct)
+        {
+            if (options.Pause is not { IsPaused: true } pause) return;
+
+            var previous = scope.State;
+            scope.SetState(DownloadFileState.Paused);
+            try
+            {
+                await pause.WaitAsync(ct);
+            }
+            finally
+            {
+                scope.SetState(previous);
+            }
         }
 
         private static async Task<bool> DownloadOneAsync(
@@ -275,6 +294,10 @@ namespace Core
                         int read;
                         while (true)
                         {
+                            // A long hold here may cost us the connection, in which case the
+                            // usual retry takes over once the run is released
+                            await WaitWhilePausedAsync(options, scope, ct);
+
                             // Each read gets its own budget so a stalled connection fails fast instead of hanging the whole run
                             using var readTimeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
                             readTimeout.CancelAfter(options.RequestTimeout);
@@ -340,6 +363,7 @@ namespace Core
             foreach (var chunk in asset.AssetChunks)
             {
                 ct.ThrowIfCancellationRequested();
+                await WaitWhilePausedAsync(options, scope, ct);
                 scope.SetDetail($"chunk {++chunkIndex}/{asset.AssetChunks.Count}");
 
                 int size = checked((int)chunk.ChunkSizeDecompressed);

@@ -8,7 +8,8 @@ namespace Core
         Downloading,
         Verifying,
         Retrying,
-        Failed
+        Failed,
+        Paused
     }
 
     /// State of one file that is currently being worked on
@@ -58,6 +59,8 @@ namespace Core
         RateMeter Disk,
         IReadOnlyList<FileProgressSnapshot> ActiveFiles)
     {
+        private const double MaxEtaSeconds = 7 * 24 * 60 * 60;
+
         public double Fraction => WorkTotal <= 0 ? 0 : Math.Clamp(WorkCompleted / WorkTotal, 0, 1);
 
         public TimeSpan? Eta
@@ -67,7 +70,12 @@ namespace Core
                 if (BytesPerSecond <= 0 || WorkTotal <= 0) return null;
                 double remaining = WorkTotal - WorkCompleted;
                 if (remaining <= 0) return TimeSpan.Zero;
-                return TimeSpan.FromSeconds(remaining / BytesPerSecond);
+
+                double seconds = remaining / BytesPerSecond;
+                // A near stalled transfer can overflow TimeSpan
+                if (!double.IsFinite(seconds) || seconds > MaxEtaSeconds) return null;
+
+                return TimeSpan.FromSeconds(seconds);
             }
         }
     }
@@ -102,5 +110,8 @@ namespace Core
 
         /// Hash files that are already on disk instead of trusting their size
         public bool VerifyExistingFiles { get; init; } = true;
+
+        /// Optional latch the workers check at safe points, letting a run be held and released
+        public PauseGate? Pause { get; init; }
     }
 }

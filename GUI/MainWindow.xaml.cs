@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
@@ -10,7 +11,6 @@ using AvalonDock.Layout;
 using Core;
 using Dark.Net;
 using GUI.Views;
-using Microsoft.Win32;
 
 namespace GUI
 {
@@ -20,10 +20,11 @@ namespace GUI
         private bool isInitializing = true;
 
         private SetupView setupView = null!;
-        private LayoutDocument? downloadDocument;
-        private DownloadView? downloadView;
 
-        /// Set when the user chose to quit while a download was still unwinding
+        /// Every download tab currently open, running or finished
+        private readonly List<DownloadTab> downloads = new();
+
+        /// Set when the user chose to quit while downloads were still unwinding
         private bool quitAfterDownload;
 
         private ResourceDictionary? currentThemeDictionary;
@@ -51,6 +52,7 @@ namespace GUI
 
             isInitializing = false;
             BuildFixedTabs();
+            RestoreSessions();
         }
 
         #region tabs
@@ -108,20 +110,89 @@ namespace GUI
         #endregion
 
         #region downloads
+        private sealed record DownloadTab(LayoutDocument Document, DownloadView View, DownloadSession Session);
+
+        /// Builds the tab, wires it to the session store and shows it. The caller starts the run
+        private DownloadTab OpenDownloadTab(DownloadSession session)
+        {
+            var view = new DownloadView();
+            var document = new LayoutDocument
+            {
+                Title = $"Download - {session.SourceTitle}",
+                ToolTip = session.SavePath,
+                Content = view,
+                CanClose = false
+            };
+
+            var tab = new DownloadTab(document, view, session);
+            downloads.Add(tab);
+            document.Closed += (_, _) =>
+            {
+                downloads.Remove(tab);
+                // Closing a failed restore drops it. Quitting closes tabs too, those must survive
+                if (!quitAfterDownload)
+                    DownloadSessions.Remove(session.Id);
+            };
+
+            view.PauseToggled += (_, _) =>
+            {
+                session.Paused = view.IsPaused;
+                DownloadSessions.Save(session);
+            };
+
+            view.Finished += (_, outcome) =>
+            {
+                // Kept on quit or failed restore so they resume next launch
+                if (!quitAfterDownload && outcome != DownloadOutcome.RestoreFailed)
+                    DownloadSessions.Remove(session.Id);
+
+                if (outcome == DownloadOutcome.Cancelled || outcome == DownloadOutcome.Dismissed)
+                {
+                    downloads.Remove(tab);
+                    CloseDocument(document);
+                }
+                else
+                {
+                    document.CanClose = true;
+                    document.Title = outcome switch
+                    {
+                        DownloadOutcome.Completed => $"{session.SourceTitle} - done",
+                        DownloadOutcome.Failed => $"{session.SourceTitle} - failed",
+                        DownloadOutcome.RestoreFailed => $"{session.SourceTitle} - not restored",
+                        _ => $"{session.SourceTitle} - errors"
+                    };
+                }
+
+                if (quitAfterDownload && !downloads.Any(d => d.View.IsRunning))
+                {
+                    quitAfterDownload = false;
+                    Close();
+                }
+            };
+
+            DocumentPane.Children.Add(document);
+            document.IsActive = true;
+            return tab;
+        }
+
+        /// Reopens whatever was still running or paused when the app last closed
+        private void RestoreSessions()
+        {
+            var saved = DownloadSessions.Load();
+            if (saved.Count == 0) return;
+
+            Console.WriteLine($"Picking up {saved.Count} unfinished download(s) from the last session.");
+
+            foreach (var session in saved)
+            {
+                var tab = OpenDownloadTab(session);
+                // Fire and forget, each tab reports into itself
+                _ = tab.View.RestoreAsync(session);
+            }
+        }
+
         private async void FileTree_DownloadRequested(object? sender, DownloadRequest request)
         {
-            // TODO: implement multi download
-            if (downloadView is { IsRunning: true })
-            {
-                ThemedDialog.Show(
-                    "A download is already running. Wait for it to finish, or cancel it from the Download tab.",
-                    "One at a time", MessageBoxButton.OK, MessageBoxImage.Information, this);
-
-                if (downloadDocument != null)
-                    downloadDocument.IsActive = true;
-                return;
-            }
-
             var confirm = ThemedDialog.Show(
                 $"You are about to download {request.Assets.Count} file(s), {Utils.FormatSize(request.TotalSize)}, continue ?",
                 "Continue?", MessageBoxButton.YesNo, MessageBoxImage.Question, this);
@@ -132,64 +203,89 @@ namespace GUI
             if (folder.ShowDialog() != System.Windows.Forms.DialogResult.OK)
                 return;
 
-            // A finished run may still be sitting there
-            if (downloadDocument != null)
-                CloseDocument(downloadDocument);
-
-            downloadView = new DownloadView();
-            downloadDocument = new LayoutDocument
+            // Overlapping folders would clobber each other
+            var clash = FindConflict(folder.SelectedPath);
+            if (clash != null)
             {
-                Title = "Download",
-                Content = downloadView,
-                CanClose = false
-            };
+                ThemedDialog.Show(
+                    $"'{clash.View.Label}' is already downloading into:\n{clash.View.SavePath}\n\n" +
+                    "Pick a folder that does not overlap with it, or wait for that download to finish.",
+                    "Folder in use", MessageBoxButton.OK, MessageBoxImage.Warning, this);
 
-            var document = downloadDocument;
-            downloadView.Finished += (_, outcome) =>
+                clash.Document.IsActive = true;
+                return;
+            }
+
+            var session = new DownloadSession
             {
-                if (quitAfterDownload)
-                {
-                    quitAfterDownload = false;
-                    Close();
-                    return;
-                }
-
-                if (outcome == DownloadOutcome.Cancelled || outcome == DownloadOutcome.Dismissed)
-                {
-                    CloseDocument(document);
-                    if (ReferenceEquals(downloadDocument, document))
-                    {
-                        downloadDocument = null;
-                        downloadView = null;
-                    }
-                    return;
-                }
-
-                document.CanClose = true;
-                document.Title = outcome == DownloadOutcome.Completed ? "Download - done" : "Download - errors";
+                Selection = request.Selection,
+                SavePath = folder.SelectedPath,
+                DownloadUrl = request.DownloadUrl,
+                SourceTitle = request.SourceTitle,
+                TotalSize = request.TotalSize,
+                AssetNames = request.Assets.Select(a => a.AssetName).ToList()
             };
+            DownloadSessions.Save(session);
 
-            DocumentPane.Children.Add(downloadDocument);
-            downloadDocument.IsActive = true;
+            var tab = OpenDownloadTab(session);
+            await tab.View.RunAsync(request, folder.SelectedPath);
+        }
 
-            await downloadView.RunAsync(request, folder.SelectedPath);
+        /// The running download whose folder overlaps <paramref name="savePath"/>, if any
+        private DownloadTab? FindConflict(string savePath)
+        {
+            string target = NormalizeFolder(savePath);
+
+            return downloads.FirstOrDefault(d =>
+                d.View.IsRunning && Overlaps(target, NormalizeFolder(d.View.SavePath)));
+        }
+
+        private static string NormalizeFolder(string path)
+        {
+            try
+            {
+                return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+            }
+            catch
+            {
+                return path;
+            }
+        }
+
+        /// True when the folders are the same or one contains the other
+        private static bool Overlaps(string a, string b)
+        {
+            if (a.Equals(b, StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            return Contains(a, b) || Contains(b, a);
+
+            static bool Contains(string parent, string child) =>
+                child.StartsWith(parent + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
         }
 
         private void Window_Closing(object sender, CancelEventArgs e)
         {
-            if (downloadView is not { IsRunning: true })
+            var running = downloads.Where(d => d.View.IsRunning).ToList();
+            if (running.Count == 0)
                 return;
 
-            var answer = ThemedDialog.Show("A download is still running. Stop it and quit?", "Download in progress",
-                MessageBoxButton.YesNo, MessageBoxImage.Warning, this);
+            var answer = ThemedDialog.Show(
+                running.Count == 1
+                    ? "A download is still running. Stop it and quit?"
+                    : $"{running.Count} downloads are still running. Stop them and quit?",
+                "Download in progress", MessageBoxButton.YesNo, MessageBoxImage.Warning, this);
 
             e.Cancel = true;
 
             if (answer != MessageBoxResult.Yes)
                 return;
 
-            if (downloadView.RequestCancel(confirm: false))
-                quitAfterDownload = true;
+            foreach (var tab in running)
+            {
+                if (tab.View.RequestCancel(confirm: false))
+                    quitAfterDownload = true;
+            }
         }
         #endregion
 

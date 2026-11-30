@@ -210,6 +210,8 @@ namespace Core
             public string AssetName { get; }
             public int MaxAttempts { get; }
 
+            public DownloadFileState State => (DownloadFileState)Volatile.Read(ref state);
+
             public void SetState(DownloadFileState value, string? detailText = null)
             {
                 Volatile.Write(ref state, (int)value);

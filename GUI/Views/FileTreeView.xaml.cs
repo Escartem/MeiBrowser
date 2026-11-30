@@ -47,7 +47,9 @@ namespace GUI.Views
             FilterButton.ToolTip = activeFilter.Describe();
 
             string diff = selection.PreviousVersion == null ? "" : $"  -  changes since {selection.PreviousVersion}";
-            PackageSummary.Text = $"{selection.Game} - {selection.Mode}  -  {selection.Region}  -  version {selection.Version}{diff}";
+            PackageSummary.Text = string.IsNullOrEmpty(selection.StokenData)
+                ? $"{selection.Game} - {selection.Mode}  -  {selection.Region}  -  version {selection.Version}{diff}"
+                : "Private build";
         }
 
         #region loading
@@ -65,11 +67,9 @@ namespace GUI.Views
 
             try
             {
-                var (manifest, buildDownloadUrl) = Selection.Mode == "Sophon"
-                    ? await Sophon.GetManifest(Selection.Game, Selection.Version, Selection.Region, Selection.CategoryId, Selection.StokenData)
-                    : await Dispatch.GetFiles(Selection.Game, Selection.Version, Selection.CategoryId);
+                var (assets, buildDownloadUrl) = await PackageLoader.LoadAsync(Selection);
 
-                if (manifest.Assets.Count == 0)
+                if (assets.Count == 0)
                 {
                     ThemedDialog.Show("No files found in this package.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
                     LoadFailed?.Invoke(this, EventArgs.Empty);
@@ -77,26 +77,6 @@ namespace GUI.Views
                 }
 
                 downloadUrl = buildDownloadUrl;
-
-                var assets = new List<SophonManifestAssetProperty>();
-                if (Selection.PreviousVersion != null)
-                {
-                    // TODO: add scattered support for diff version
-                    var (prevManifest, _) = await Sophon.GetManifest(Selection.Game, $"{Selection.PreviousVersion}.0", Selection.Region, Selection.CategoryId);
-                    var prevMap = new Dictionary<string, string>();
-                    foreach (var asset in prevManifest.Assets)
-                        prevMap[asset.AssetName] = asset.AssetHashMd5;
-
-                    foreach (var asset in manifest.Assets)
-                    {
-                        if (!prevMap.TryGetValue(asset.AssetName, out var hash) || hash != asset.AssetHashMd5)
-                            assets.Add(asset);
-                    }
-                }
-                else
-                {
-                    assets.AddRange(manifest.Assets);
-                }
 
                 // reverse tree to not count sizes twice
                 foreach (var asset in assets)
@@ -456,7 +436,7 @@ namespace GUI.Views
             }
 
             DownloadRequested?.Invoke(this, new DownloadRequest(
-                toDownload.ToList(), downloadSize, downloadUrl, Selection.Title));
+                toDownload.ToList(), downloadSize, downloadUrl, Selection.Title, Selection));
         }
 
         private void CollectForDownload(FileItem node, HashSet<string> seen)
