@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using Core;
@@ -18,7 +19,6 @@ namespace GUI.Views
         private string? selectedVersion;
         private string? selectedCategory;
         private string? selectedMode;
-        private string stokenBuildData = "";
 
         private string customSophonUrl = "";
         private string? currentPackageId;
@@ -35,6 +35,45 @@ namespace GUI.Views
                 new ComboBoxItem() { Content = "Scattered Files" }
             };
         }
+
+        private bool IsPrivateBuild => PrivateBuildTab is { IsChecked: true };
+
+        #region build type
+        private void BuildType_Changed(object sender, RoutedEventArgs e)
+        {
+            // Fires once during InitializeComponent, before the rest of the form exists
+            if (PublicForm == null || PrivateForm == null) return;
+
+            bool priv = IsPrivateBuild;
+
+            PublicForm.Visibility = priv ? Visibility.Collapsed : Visibility.Visible;
+            PrivateForm.Visibility = priv ? Visibility.Visible : Visibility.Collapsed;
+
+            ConfirmButton.IsEnabled = priv ? PrivateFieldsFilled() : selectedCategory != null;
+        }
+
+        private void PrivateField_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            // The boxes raise this while the form is still being built
+            if (ConfirmButton == null || !IsPrivateBuild) return;
+
+            ConfirmButton.IsEnabled = PrivateFieldsFilled();
+        }
+
+        private bool PrivateFieldsFilled() =>
+            PrivateBoxes().All(box => !string.IsNullOrWhiteSpace(box.Text));
+
+        private TextBox[] PrivateBoxes() =>
+            new[] { MidBox, StokenBox, StuidBox, LauncherIdBox, DeviceIdBox, PlatAppBox };
+
+        private PrivateBuildCredentials ReadCredentials() => new(
+            MidBox.Text.Trim(),
+            StokenBox.Text.Trim(),
+            StuidBox.Text.Trim(),
+            LauncherIdBox.Text.Trim(),
+            DeviceIdBox.Text.Trim(),
+            PlatAppBox.Text.Trim());
+        #endregion
 
         private void ShowLoading(bool busy)
         {
@@ -315,7 +354,55 @@ namespace GUI.Views
         }
         #endregion
 
-        private void Confirm_Click(object? sender = null, RoutedEventArgs? e = null)
+        private async void Confirm_Click(object? sender = null, RoutedEventArgs? e = null)
+        {
+            if (IsPrivateBuild)
+            {
+                await ConfirmPrivateAsync();
+                return;
+            }
+
+            ConfirmPublic();
+        }
+
+        /// Hands the credentials to the private build lookup and, if it comes back with a build,
+        /// pushes it through the same path the build file uses
+        private async Task ConfirmPrivateAsync()
+        {
+            if (!PrivateFieldsFilled())
+                return;
+
+            ConfirmButton.IsEnabled = false;
+            ShowLoading(true);
+
+            try
+            {
+                string build = await PrivateBuild.GetBuildAsync(ReadCredentials());
+
+                if (string.IsNullOrWhiteSpace(build))
+                    throw new InvalidOperationException("The lookup returned an empty build.");
+
+                OpenBuild(build);
+            }
+            catch (Exception ex)
+            {
+                Report("Could not fetch this private build.", ex);
+            }
+            finally
+            {
+                ShowLoading(false);
+                ConfirmButton.IsEnabled = PrivateFieldsFilled();
+            }
+        }
+
+        /// Opens a getBuildWithStokenLogin payload, wherever it came from
+        private void OpenBuild(string buildJson)
+        {
+            // Built on its own so nothing leaks in from the hidden public form (diff mode, game, mode)
+            Confirmed?.Invoke(this, new PackageSelection("", "", "", "", "Sophon", null, buildJson));
+        }
+
+        private void ConfirmPublic()
         {
             string version = selectedMode == "Sophon" ? $"{selectedVersion}.0" : selectedVersion ?? "";
             string region = selectedGame == "custom" ? customSophonUrl : selectedServer ?? "";
@@ -331,12 +418,10 @@ namespace GUI.Views
                 selectedCategory ?? "",
                 selectedMode ?? "Sophon",
                 previousVersion,
-                stokenBuildData));
-
-            stokenBuildData = "";
+                ""));
         }
 
-        private void STokenButton_Click(object sender, RoutedEventArgs e)
+        private void StokenFileButton_Click(object sender, RoutedEventArgs e)
         {
             var dlg = new OpenFileDialog
             {
@@ -344,15 +429,24 @@ namespace GUI.Views
                 Multiselect = false
             };
 
-            if (dlg.ShowDialog() == true)
+            if (dlg.ShowDialog() != true)
+                return;
+
+            try
             {
                 string json = File.ReadAllText(dlg.FileName);
-                if (!string.IsNullOrWhiteSpace(json))
+                if (string.IsNullOrWhiteSpace(json))
                 {
-                    stokenBuildData = json;
-                    selectedMode = "Sophon";
-                    Confirm_Click();
+                    ThemedDialog.Show("That file is empty.", "Error",
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
                 }
+
+                OpenBuild(json);
+            }
+            catch (Exception ex)
+            {
+                Report("Could not read that build file.", ex);
             }
         }
 

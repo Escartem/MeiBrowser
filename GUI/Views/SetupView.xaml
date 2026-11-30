@@ -6,6 +6,46 @@
              mc:Ignorable="d"
              Background="{DynamicResource WindowBackgroundBrush}">
 
+    <UserControl.Resources>
+        <Style x:Key="BuildTypeTab" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{DynamicResource WindowForegroundBrush}"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Chrome" Background="Transparent" SnapsToDevicePixels="True">
+                            <TextBlock Text="{TemplateBinding Content}" FontSize="13"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Foreground="{TemplateBinding Foreground}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Background"
+                                        Value="{DynamicResource ControlBackgroundBrush}"/>
+                            </Trigger>
+                            <!-- Last so the selected half stays highlighted while hovered -->
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Chrome" Property="Background"
+                                        Value="{DynamicResource ControlHighlightBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="CredentialBox" TargetType="TextBox">
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="Margin" Value="15,6,15,6"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource WindowForegroundBrush}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource WindowForegroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+    </UserControl.Resources>
+
     <Grid>
         <!-- The form keeps its own width so it does not stretch across a maximised window -->
         <Grid Margin="20" Width="600" HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -14,74 +54,155 @@
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="150"/>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="75"/>
-            </Grid.ColumnDefinitions>
 
-            <!-- Mode -->
-            <TextBlock Grid.Row="0" Grid.Column="0" Text="Mode:" VerticalAlignment="Center"/>
-            <ComboBox Margin="15" x:Name="ModeCombo" Grid.Column="1" Grid.Row="0" Height="30"
-                SelectionChanged="ModeCombo_SelectionChanged" />
+            <!-- Build type -->
+            <Border Grid.Row="0" Margin="15,0,15,14" BorderThickness="1"
+                    BorderBrush="{DynamicResource ControlBorderBrush}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="1"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
 
-            <Button x:Name="ModeHelpButton" Grid.Row="0" Grid.Column="2" Content="Infos" Height="32" Width="75"
-                HorizontalAlignment="Right" Click="ModeHelpButton_Click" />
+                    <RadioButton x:Name="PublicBuildTab" Grid.Column="0" GroupName="BuildType"
+                                 Style="{StaticResource BuildTypeTab}" Content="Public Build"
+                                 IsChecked="True" Checked="BuildType_Changed"/>
 
-            <!-- Game -->
-            <TextBlock Grid.Row="1" Grid.Column="0" Text="Game:" VerticalAlignment="Center"/>
-            <ComboBox Margin="15" Grid.Row="1" Grid.Column="1" x:Name="GameCombo" Height="30" IsEnabled="False" SelectionChanged="GameCombo_SelectionChanged">
-                <ComboBox.ItemTemplate>
-                    <DataTemplate>
-                        <StackPanel Orientation="Horizontal">
-                            <Image Source="{Binding Icon}" Width="24" Height="24" Margin="0,0,5,0"/>
-                            <TextBlock Text="{Binding Name}"/>
-                        </StackPanel>
-                    </DataTemplate>
-                </ComboBox.ItemTemplate>
-            </ComboBox>
+                    <Border Grid.Column="1" Background="{DynamicResource ControlBorderBrush}"/>
 
-            <!-- Server -->
-            <TextBlock x:Name="ServerTitle" Grid.Row="2" Grid.Column="0" Text="Region:" VerticalAlignment="Center"/>
-            <ComboBox Margin="15" x:Name="ServerCombo" Grid.Column="1" Grid.Row="2" Height="30"
-                    IsEnabled="False"
-                    SelectionChanged="ServerCombo_SelectionChanged" />
+                    <RadioButton x:Name="PrivateBuildTab" Grid.Column="2" GroupName="BuildType"
+                                 Style="{StaticResource BuildTypeTab}" Content="Beta / Private Build"
+                                 Checked="BuildType_Changed"/>
+                </Grid>
+            </Border>
 
-            <!-- Custom sophon -->
-            <TextBlock x:Name="CustomSophonTitle" Visibility="Hidden" Grid.Row="2" Grid.Column="0" Text="URL:" VerticalAlignment="Center"/>
-            <TextBox Visibility="Hidden" x:Name="CustomSophonUrl" Margin="15" Grid.Column="1" Grid.Row="2" Height="30"
-                     Background="{DynamicResource ControlBackgroundBrush}" Foreground="{DynamicResource WindowForegroundBrush}"
-                     CaretBrush="{DynamicResource WindowForegroundBrush}" BorderBrush="{DynamicResource ControlBorderBrush}"
-                     BorderThickness="1"/>
-            <Button Visibility="Hidden" x:Name="CheckSophonButton" Grid.Row="2" Grid.Column="2" Content="Check" Height="32" Width="75"
-                HorizontalAlignment="Right" Click="CheckSophonButton_Click" />
+            <!-- Public build form -->
+            <Grid x:Name="PublicForm" Grid.Row="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="150"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="75"/>
+                </Grid.ColumnDefinitions>
 
-            <!-- Version -->
-            <TextBlock Grid.Row="3" Grid.Column="0" Text="Version:" VerticalAlignment="Center"/>
-            <ComboBox Margin="15" x:Name="VersionCombo" Grid.Column="1" Grid.Row="3" Height="30"
-                    IsEnabled="False"
-                    SelectionChanged="VersionCombo_SelectionChanged"/>
+                <!-- Mode -->
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="Mode:" VerticalAlignment="Center"/>
+                <ComboBox Margin="15" x:Name="ModeCombo" Grid.Column="1" Grid.Row="0" Height="30"
+                    SelectionChanged="ModeCombo_SelectionChanged" />
 
-            <!-- Category -->
-            <TextBlock Grid.Row="4" Grid.Column="0" Text="Package:" VerticalAlignment="Center"/>
-            <ComboBox Margin="15" x:Name="CategoryCombo" Grid.Column="1" Grid.Row="4" Height="30"
-                    IsEnabled="False"
-                    SelectionChanged="CategoryCombo_SelectionChanged"/>
+                <Button x:Name="ModeHelpButton" Grid.Row="0" Grid.Column="2" Content="Infos" Height="32" Width="75"
+                    HorizontalAlignment="Right" Click="ModeHelpButton_Click" />
 
-            <!-- Diff mode -->
-            <TextBlock Grid.Row="5" Grid.Column="0" Text="Diff Mode:" VerticalAlignment="Center"/>
-            <CheckBox x:Name="DiffMode" IsEnabled="False" Margin="15" Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="2"
-                      Content="Only show new/changed files from previous version" IsThreeState="False"/>
+                <!-- Game -->
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="Game:" VerticalAlignment="Center"/>
+                <ComboBox Margin="15" Grid.Row="1" Grid.Column="1" x:Name="GameCombo" Height="30" IsEnabled="False" SelectionChanged="GameCombo_SelectionChanged">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="{Binding Icon}" Width="24" Height="24" Margin="0,0,5,0"/>
+                                <TextBlock Text="{Binding Name}"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
 
-            <Button x:Name="STokenButton" Grid.Row="6" Grid.Column="0" Content="Custom Build" Height="32" Width="100"
-                HorizontalAlignment="Center" Click="STokenButton_Click" />
+                <!-- Server -->
+                <TextBlock x:Name="ServerTitle" Grid.Row="2" Grid.Column="0" Text="Region:" VerticalAlignment="Center"/>
+                <ComboBox Margin="15" x:Name="ServerCombo" Grid.Column="1" Grid.Row="2" Height="30"
+                        IsEnabled="False"
+                        SelectionChanged="ServerCombo_SelectionChanged" />
 
-            <Button x:Name="ConfirmButton" IsEnabled="False" Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="2" Content="Confirm"
-                    Height="32" Width="130" HorizontalAlignment="Right" Click="Confirm_Click" />
+                <!-- Custom sophon -->
+                <TextBlock x:Name="CustomSophonTitle" Visibility="Hidden" Grid.Row="2" Grid.Column="0" Text="URL:" VerticalAlignment="Center"/>
+                <TextBox Visibility="Hidden" x:Name="CustomSophonUrl" Margin="15" Grid.Column="1" Grid.Row="2" Height="30"
+                         Background="{DynamicResource ControlBackgroundBrush}" Foreground="{DynamicResource WindowForegroundBrush}"
+                         CaretBrush="{DynamicResource WindowForegroundBrush}" BorderBrush="{DynamicResource ControlBorderBrush}"
+                         BorderThickness="1"/>
+                <Button Visibility="Hidden" x:Name="CheckSophonButton" Grid.Row="2" Grid.Column="2" Content="Check" Height="32" Width="75"
+                    HorizontalAlignment="Right" Click="CheckSophonButton_Click" />
+
+                <!-- Version -->
+                <TextBlock Grid.Row="3" Grid.Column="0" Text="Version:" VerticalAlignment="Center"/>
+                <ComboBox Margin="15" x:Name="VersionCombo" Grid.Column="1" Grid.Row="3" Height="30"
+                        IsEnabled="False"
+                        SelectionChanged="VersionCombo_SelectionChanged"/>
+
+                <!-- Category -->
+                <TextBlock Grid.Row="4" Grid.Column="0" Text="Package:" VerticalAlignment="Center"/>
+                <ComboBox Margin="15" x:Name="CategoryCombo" Grid.Column="1" Grid.Row="4" Height="30"
+                        IsEnabled="False"
+                        SelectionChanged="CategoryCombo_SelectionChanged"/>
+
+                <!-- Diff mode -->
+                <TextBlock Grid.Row="5" Grid.Column="0" Text="Diff Mode:" VerticalAlignment="Center"/>
+                <CheckBox x:Name="DiffMode" IsEnabled="False" Margin="15" Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="2"
+                          Content="Only show new/changed files from previous version" IsThreeState="False"/>
+            </Grid>
+
+            <!-- Beta / private build form -->
+            <Grid x:Name="PrivateForm" Grid.Row="2" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="150"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="mid:" VerticalAlignment="Center"/>
+                <TextBox x:Name="MidBox" Grid.Row="0" Grid.Column="1" Style="{StaticResource CredentialBox}"
+                         TextChanged="PrivateField_TextChanged"/>
+
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="stoken:" VerticalAlignment="Center"/>
+                <TextBox x:Name="StokenBox" Grid.Row="1" Grid.Column="1" Style="{StaticResource CredentialBox}"
+                         TextChanged="PrivateField_TextChanged"/>
+
+                <TextBlock Grid.Row="2" Grid.Column="0" Text="stuid:" VerticalAlignment="Center"/>
+                <TextBox x:Name="StuidBox" Grid.Row="2" Grid.Column="1" Style="{StaticResource CredentialBox}"
+                         TextChanged="PrivateField_TextChanged"/>
+
+                <TextBlock Grid.Row="3" Grid.Column="0" Text="launcher_id:" VerticalAlignment="Center"/>
+                <TextBox x:Name="LauncherIdBox" Grid.Row="3" Grid.Column="1" Style="{StaticResource CredentialBox}"
+                         TextChanged="PrivateField_TextChanged"/>
+
+                <TextBlock Grid.Row="4" Grid.Column="0" Text="device_id:" VerticalAlignment="Center"/>
+                <TextBox x:Name="DeviceIdBox" Grid.Row="4" Grid.Column="1" Style="{StaticResource CredentialBox}"
+                         TextChanged="PrivateField_TextChanged"/>
+
+                <TextBlock Grid.Row="5" Grid.Column="0" Text="plat_app:" VerticalAlignment="Center"/>
+                <TextBox x:Name="PlatAppBox" Grid.Row="5" Grid.Column="1" Style="{StaticResource CredentialBox}"
+                         TextChanged="PrivateField_TextChanged"/>
+
+                <Border Grid.Row="6" Grid.ColumnSpan="2" Height="1" Margin="15,12,15,12"
+                        Background="{DynamicResource ControlBorderBrush}"/>
+
+                <TextBlock Grid.Row="7" Grid.Column="0" VerticalAlignment="Center" TextWrapping="Wrap"
+                           Text="Already have the build file?"
+                           Foreground="{DynamicResource ControlDisabledForegroundBrush}"/>
+                <Button x:Name="StokenFileButton" Grid.Row="7" Grid.Column="1" Height="32" Width="230"
+                        HorizontalAlignment="Left" Margin="15,0,0,0"
+                        Content="Load getBuildWithStokenLogin" Click="StokenFileButton_Click"/>
+            </Grid>
+
+            <Button x:Name="ConfirmButton" IsEnabled="False" Grid.Row="3" Content="Confirm"
+                    Height="32" Width="130" HorizontalAlignment="Right" Margin="0,14,15,0"
+                    Click="Confirm_Click" />
         </Grid>
 
         <Grid x:Name="LoadingOverlay" Background="#80000000" Visibility="Collapsed">
