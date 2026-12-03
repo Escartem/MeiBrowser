@@ -4,12 +4,14 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
-using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Threading;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Core;
 
 namespace GUI.Views
@@ -37,6 +39,9 @@ namespace GUI.Views
         private bool isSearching;
         private readonly DispatcherTimer searchDebounce = new() { Interval = TimeSpan.FromMilliseconds(400) };
 
+        /// For the XAML previewer only
+        public FileTreeView() : this(new PackageSelection("", "", "", "", "Sophon", null, "")) { }
+
         public FileTreeView(PackageSelection selection)
         {
             InitializeComponent();
@@ -44,7 +49,10 @@ namespace GUI.Views
             DataContext = this;
 
             searchDebounce.Tick += SearchDebounce_Tick;
-            FilterButton.ToolTip = activeFilter.Describe();
+            ToolTip.SetTip(FilterButton, activeFilter.Describe());
+
+            // Tunnel so the tree's own selection never sees the click
+            FileTree.AddHandler(PointerPressedEvent, FileTree_PointerPressed, RoutingStrategies.Tunnel);
 
             string diff = selection.PreviousVersion == null ? "" : $"  -  changes since {selection.PreviousVersion}";
             PackageSummary.Text = string.IsNullOrEmpty(selection.StokenData)
@@ -56,7 +64,7 @@ namespace GUI.Views
         private void ShowLoading(bool busy, string message = "Loading...")
         {
             LoadingText.Text = message;
-            LoadingOverlay.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+            LoadingOverlay.IsVisible = busy;
             if (busy) TaskbarProgress.Indeterminate();
             else TaskbarProgress.Clear();
         }
@@ -71,7 +79,7 @@ namespace GUI.Views
 
                 if (assets.Count == 0)
                 {
-                    ThemedDialog.Show("No files found in this package.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                    await ThemedDialog.Show("No files found in this package.", "Error", DialogButtons.OK, DialogIcon.Error);
                     LoadFailed?.Invoke(this, EventArgs.Empty);
                     return;
                 }
@@ -88,7 +96,7 @@ namespace GUI.Views
             catch (Exception ex)
             {
                 Console.WriteLine($"Failed to load the package: {ex}");
-                ThemedDialog.Show($"Could not load this package.\n\n{ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                await ThemedDialog.Show($"Could not load this package.\n\n{ex.Message}", "Error", DialogButtons.OK, DialogIcon.Error);
                 LoadFailed?.Invoke(this, EventArgs.Empty);
             }
             finally
@@ -140,38 +148,40 @@ namespace GUI.Views
 
         #region search
 
-        private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
+        private void SearchBox_TextChanged(object? sender, TextChangedEventArgs e)
         {
             searchDebounce.Stop();
-            if (SearchBox.Text.Trim().Length == 0 && !activeFilter.IsActive)
+            if ((SearchBox.Text ?? "").Trim().Length == 0 && !activeFilter.IsActive)
                 searchDebounce.Start();
         }
 
         private async void SearchDebounce_Tick(object? sender, EventArgs e)
         {
             searchDebounce.Stop();
-            if (SearchBox.Text.Trim().Length == 0 && !activeFilter.IsActive)
+            if ((SearchBox.Text ?? "").Trim().Length == 0 && !activeFilter.IsActive)
                 await RunSearchAsync();
         }
 
-        private async void SearchBox_KeyDown(object sender, KeyEventArgs e)
+        private async void SearchBox_KeyDown(object? sender, KeyEventArgs e)
         {
             if (e.Key != Key.Enter) return;
             e.Handled = true;
             await RunSearchAsync();
         }
 
-        private async void SearchButton_Click(object sender, RoutedEventArgs e) => await RunSearchAsync();
+        private async void SearchButton_Click(object? sender, RoutedEventArgs e) => await RunSearchAsync();
 
-        private void FilterButton_Click(object sender, RoutedEventArgs e)
+        private async void FilterButton_Click(object? sender, RoutedEventArgs e)
         {
-            var dialog = new FilterDialog(activeFilter) { Owner = Window.GetWindow(this) };
-            if (dialog.ShowDialog() != true)
+            if (TopLevel.GetTopLevel(this) is not Window owner) return;
+
+            var dialog = new FilterDialog(activeFilter);
+            if (!await dialog.ShowDialog<bool>(owner))
                 return;
 
             activeFilter = dialog.Filter;
             FilterButton.Content = activeFilter.IsActive ? "Filter *" : "Filter";
-            FilterButton.ToolTip = activeFilter.Describe();
+            ToolTip.SetTip(FilterButton, activeFilter.Describe());
         }
 
         private async Task RunSearchAsync()
@@ -181,7 +191,7 @@ namespace GUI.Views
             searchDebounce.Stop();
             ClearSelection();
 
-            string text = SearchBox.Text.Trim();
+            string text = (SearchBox.Text ?? "").Trim();
             Regex? regex = null;
 
             if (text.Length > 0 && RegexToggle.IsChecked == true)
@@ -192,8 +202,8 @@ namespace GUI.Views
                 }
                 catch (ArgumentException ex)
                 {
-                    ThemedDialog.Show($"That is not a valid regular expression.\n\n{ex.Message}",
-                        "Invalid pattern", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    await ThemedDialog.Show($"That is not a valid regular expression.\n\n{ex.Message}",
+                        "Invalid pattern", DialogButtons.OK, DialogIcon.Warning);
                     return;
                 }
             }
@@ -221,13 +231,13 @@ namespace GUI.Views
                     RootItems.Add(filtered);
 
                 // wait for finishing before dismissing the loading screen
-                await Dispatcher.Yield(DispatcherPriority.Background);
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
             }
             catch (Exception ex)
             {
                 Console.WriteLine($"Search failed: {ex}");
-                ThemedDialog.Show($"The search could not be completed.\n\n{ex.Message}",
-                    "Search failed", MessageBoxButton.OK, MessageBoxImage.Warning);
+                await ThemedDialog.Show($"The search could not be completed.\n\n{ex.Message}",
+                    "Search failed", DialogButtons.OK, DialogIcon.Warning);
             }
             finally
             {
@@ -301,16 +311,32 @@ namespace GUI.Views
             lastClickedItem = null;
         }
 
-        private void FileTree_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        private void FileTree_PointerPressed(object? sender, PointerPressedEventArgs e)
         {
-            // Let the expand/collapse toggle button work without touching selection
-            if (IsExpandToggleClick(e.GetPosition(FileTree)))
+            if (!e.GetCurrentPoint(FileTree).Properties.IsLeftButtonPressed)
                 return;
 
-            var clickedItem = GetItemAtPoint(e.GetPosition(FileTree));
+            var source = e.Source as Visual;
 
-            bool ctrl = Keyboard.IsKeyDown(Key.LeftCtrl) || Keyboard.IsKeyDown(Key.RightCtrl);
-            bool shift = Keyboard.IsKeyDown(Key.LeftShift) || Keyboard.IsKeyDown(Key.RightShift);
+            // Let the expand/collapse toggle button work without touching selection
+            if (IsExpandToggleClick(source))
+                return;
+
+            // Scroll bars belong to the tree too
+            if (source?.FindAncestorOfType<ScrollBar>(includeSelf: true) != null)
+                return;
+
+            var clickedItem = GetItemAt(source);
+
+            // Ctrl on Windows and Linux, Cmd on macOS
+            var platformCtrl = Avalonia.Application.Current?.PlatformSettings?.HotkeyConfiguration.CommandModifiers
+                               ?? KeyModifiers.Control;
+            bool ctrl = e.KeyModifiers.HasFlag(platformCtrl);
+            bool shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+
+            // The tree's own single selection would fight the one drawn here
+            e.Handled = true;
+            FileTree.Focus();
 
             if (clickedItem == null)
             {
@@ -368,29 +394,27 @@ namespace GUI.Views
             }
         }
 
-        private bool IsExpandToggleClick(Point point)
+        private bool IsExpandToggleClick(Visual? element)
         {
-            var element = FileTree.InputHitTest(point) as DependencyObject;
-            while (element != null && element != FileTree)
+            for (; element != null && element != FileTree; element = element.GetVisualParent())
             {
                 if (element is ToggleButton)
                     return true;
-                element = VisualTreeHelper.GetParent(element);
             }
             return false;
         }
 
-        private FileItem? GetItemAtPoint(Point point)
+        /// The row under the pointer. A click in the gap of a folder's children area is not a hit
+        /// on the folder itself
+        private FileItem? GetItemAt(Visual? element)
         {
-            var element = FileTree.InputHitTest(point) as DependencyObject;
             bool inChildrenArea = false;
-            while (element != null && element != FileTree)
+            for (; element != null && element != FileTree; element = element.GetVisualParent())
             {
-                if (element is Panel panel && panel.IsItemsHost)
+                if (element is ItemsPresenter)
                     inChildrenArea = true;
                 if (element is TreeViewItem tvi)
                     return inChildrenArea ? null : tvi.DataContext as FileItem;
-                element = VisualTreeHelper.GetParent(element);
             }
             return null;
         }
@@ -412,15 +436,15 @@ namespace GUI.Views
         #endregion
 
         #region download hand-off
-        private void DownloadButton_Click(object sender, RoutedEventArgs e)
+        private async void DownloadButton_Click(object? sender, RoutedEventArgs e)
         {
             toDownload.Clear();
             downloadSize = 0;
 
             if (selectedItems.Count == 0)
             {
-                ThemedDialog.Show("Select at least one file or folder first.", "Nothing selected",
-                    MessageBoxButton.OK, MessageBoxImage.Information);
+                await ThemedDialog.Show("Select at least one file or folder first.", "Nothing selected",
+                    DialogButtons.OK, DialogIcon.Information);
                 return;
             }
 
@@ -430,8 +454,8 @@ namespace GUI.Views
 
             if (toDownload.Count == 0)
             {
-                ThemedDialog.Show("The selection contains no downloadable files.", "Nothing to download",
-                    MessageBoxButton.OK, MessageBoxImage.Information);
+                await ThemedDialog.Show("The selection contains no downloadable files.", "Nothing to download",
+                    DialogButtons.OK, DialogIcon.Information);
                 return;
             }
 

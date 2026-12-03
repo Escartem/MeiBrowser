@@ -1,0 +1,29 @@
+<Window x:Class="GUI.ThemedDialog"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Message"
+        Width="440"
+        SizeToContent="Height"
+        CanResize="False"
+        CanMinimize="False"
+        CanMaximize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner">
+
+    <Grid Margin="20,18,20,16" RowDefinitions="Auto,Auto">
+        <Grid Grid.Row="0" ColumnDefinitions="Auto,*">
+            <Border x:Name="IconBadge" Grid.Column="0" Width="30" Height="30" CornerRadius="15"
+                    VerticalAlignment="Top" Margin="0,0,14,0" IsVisible="False">
+                <TextBlock x:Name="IconGlyph" Foreground="White" FontSize="17" FontWeight="SemiBold"
+                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+
+            <ScrollViewer Grid.Column="1" MaxHeight="340" VerticalScrollBarVisibility="Auto">
+                <SelectableTextBlock x:Name="MessageText" TextWrapping="Wrap" FontSize="13" LineHeight="19"/>
+            </ScrollViewer>
+        </Grid>
+
+        <StackPanel x:Name="ButtonPanel" Grid.Row="1" Orientation="Horizontal"
+                    HorizontalAlignment="Right" Margin="0,20,0,0"/>
+    </Grid>
+</Window>

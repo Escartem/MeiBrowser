@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using Avalonia.Media;
 using Core;
 
 namespace GUI
@@ -32,7 +33,7 @@ namespace GUI
         }
 
         public string Size => Utils.FormatSize(SizeInBytes);
-        public string Icon => IsFile ? "pack://application:,,,/icons/file2.png" : "pack://application:,,,/icons/folder.png";
+        public IImage Icon => IsFile ? Icons.File : Icons.Folder;
         public SophonManifestAssetProperty? SourceFile { get; set; }
         public string Elements => IsFile || ElementsCount == 0 ? "" : $"{ElementsCount:# ##0} files";
 

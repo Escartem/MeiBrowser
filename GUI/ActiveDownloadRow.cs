@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.ComponentModel;
-using System.Windows.Media;
+using Avalonia.Media;
+using Avalonia.Media.Immutable;
 using Core;
 
 namespace GUI
@@ -8,11 +9,11 @@ namespace GUI
     /// View model for a single file in the live download list
     public class ActiveDownloadRow : INotifyPropertyChanged
     {
-        private static readonly Brush RunningBrush = new SolidColorBrush(Color.FromRgb(0x4C, 0x9A, 0xFF));
-        private static readonly Brush VerifyBrush = new SolidColorBrush(Color.FromRgb(0xC0, 0x8A, 0xFF));
-        private static readonly Brush RetryBrush = new SolidColorBrush(Color.FromRgb(0xFF, 0xB2, 0x4C));
-        private static readonly Brush FailedBrush = new SolidColorBrush(Color.FromRgb(0xFF, 0x6B, 0x6B));
-        private static readonly Brush PausedBrush = new SolidColorBrush(Color.FromRgb(0x9A, 0x9A, 0x9A));
+        private static readonly IBrush RunningBrush = new ImmutableSolidColorBrush(Color.FromRgb(0x4C, 0x9A, 0xFF));
+        private static readonly IBrush VerifyBrush = new ImmutableSolidColorBrush(Color.FromRgb(0xC0, 0x8A, 0xFF));
+        private static readonly IBrush RetryBrush = new ImmutableSolidColorBrush(Color.FromRgb(0xFF, 0xB2, 0x4C));
+        private static readonly IBrush FailedBrush = new ImmutableSolidColorBrush(Color.FromRgb(0xFF, 0x6B, 0x6B));
+        private static readonly IBrush PausedBrush = new ImmutableSolidColorBrush(Color.FromRgb(0x9A, 0x9A, 0x9A));
 
         public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -40,8 +41,8 @@ namespace GUI
             private set => Set(ref _status, value, nameof(Status));
         }
 
-        private Brush _statusBrush = RunningBrush;
-        public Brush StatusBrush
+        private IBrush _statusBrush = RunningBrush;
+        public IBrush StatusBrush
         {
             get => _statusBrush;
             private set => Set(ref _statusBrush, value, nameof(StatusBrush));

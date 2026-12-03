@@ -1,0 +1,79 @@
+<UserControl x:Class="GUI.Views.FileTreeView"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:GUI"
+             xmlns:views="using:GUI.Views"
+             x:DataType="views:FileTreeView"
+             Background="{DynamicResource WindowBackgroundBrush}">
+
+    <Grid>
+        <Grid Margin="8" RowDefinitions="Auto,Auto,*">
+
+            <!-- package summary and the download action for this tab -->
+            <Grid Grid.Row="0" Margin="0,0,0,6" ColumnDefinitions="Auto,*">
+                <Button Grid.Column="0" x:Name="DownloadButton" Content="Download selected"
+                        Width="150" Height="30" Click="DownloadButton_Click"/>
+
+                <TextBlock Grid.Column="1" x:Name="PackageSummary" Margin="12,0,0,0"
+                           VerticalAlignment="Center" FontSize="12"
+                           TextTrimming="CharacterEllipsis"
+                           Foreground="{DynamicResource ControlDisabledForegroundBrush}"/>
+            </Grid>
+
+            <!-- search, regex and the filter, all scoped to this tab -->
+            <Grid Grid.Row="1" Margin="0,0,0,5" ColumnDefinitions="*,Auto,Auto,Auto">
+                <TextBox Grid.Column="0" x:Name="SearchBox"
+                         Height="30"
+                         Padding="5,0"
+                         PlaceholderText="Search files, then press Enter or Search..."
+                         TextChanged="SearchBox_TextChanged"
+                         KeyDown="SearchBox_KeyDown"/>
+
+                <CheckBox Grid.Column="1" x:Name="RegexToggle" Content="Regex"
+                          VerticalAlignment="Center" Margin="10,0,0,0"
+                          ToolTip.Tip="Treat the search text as a .NET regular expression"/>
+
+                <Button Grid.Column="2" x:Name="FilterButton" Content="Filter" Width="90" Height="30"
+                        Margin="10,0,0,0" Click="FilterButton_Click"
+                        ToolTip.Tip="No filter set"/>
+
+                <Button Grid.Column="3" x:Name="SearchButton" Content="Search" Width="90" Height="30"
+                        Margin="6,0,0,0" Click="SearchButton_Click"/>
+            </Grid>
+
+            <!-- Selection is handled by the view itself, see the multi-select region -->
+            <TreeView Grid.Row="2" Name="FileTree"
+                      Background="{DynamicResource ControlBackgroundBrush}"
+                      ItemsSource="{Binding RootItems}">
+                <TreeView.Styles>
+                    <Style Selector="TreeViewItem" x:DataType="local:FileItem">
+                        <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
+                    </Style>
+                    <Style Selector="StackPanel.selected">
+                        <Setter Property="Background" Value="#1A5CA8"/>
+                    </Style>
+                </TreeView.Styles>
+                <TreeView.ItemTemplate>
+                    <TreeDataTemplate DataType="local:FileItem" ItemsSource="{Binding Children}">
+                        <StackPanel Orientation="Horizontal" Margin="2"
+                                    Classes.selected="{Binding IsSelected}">
+                            <Image Source="{Binding Icon}" Width="16" Height="16" Margin="0,0,5,0"/>
+                            <TextBlock Text="{Binding Name}" Width="400" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding Size}" Width="80"/>
+                            <TextBlock Text="{Binding Type}" Width="100"/>
+                            <TextBlock Text="{Binding Elements}" Width="100"/>
+                        </StackPanel>
+                    </TreeDataTemplate>
+                </TreeView.ItemTemplate>
+            </TreeView>
+        </Grid>
+
+        <Grid x:Name="LoadingOverlay" Background="#80000000" IsVisible="False">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                <TextBlock x:Name="LoadingText" Text="Loading..." Foreground="White" FontSize="16"
+                           HorizontalAlignment="Center"/>
+                <ProgressBar IsIndeterminate="True" Width="200" Height="16" Margin="0,8,0,0"/>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</UserControl>

@@ -1,9 +1,8 @@
 using System;
 using System.Globalization;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Media;
-using Dark.Net;
+using System.Threading.Tasks;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
 
 namespace GUI
 {
@@ -13,21 +12,12 @@ namespace GUI
 
         public SearchFilter Filter { get; private set; } = new();
 
+        public FilterDialog() : this(new SearchFilter()) { }
+
         public FilterDialog(SearchFilter current)
         {
             InitializeComponent();
-            DarkNet.Instance.SetWindowThemeWpf(this, CurrentTheme());
             Load(current);
-        }
-
-        private static Theme CurrentTheme()
-        {
-            if (Application.Current?.TryFindResource("WindowBackgroundColor") is Color background)
-            {
-                double luminance = (0.299 * background.R + 0.587 * background.G + 0.114 * background.B) / 255;
-                return luminance > 0.5 ? Theme.Light : Theme.Dark;
-            }
-            return Theme.Dark;
         }
 
         private void Load(SearchFilter current)
@@ -67,15 +57,17 @@ namespace GUI
             box.Text = (value / (double)UnitMultipliers[index]).ToString("0.##", CultureInfo.CurrentCulture);
         }
 
-        private void OkButton_Click(object sender, RoutedEventArgs e)
+        private async void OkButton_Click(object? sender, RoutedEventArgs e)
         {
-            if (!TryRead(MinSizeBox, MinSizeUnit, "at least", out long? min)) return;
-            if (!TryRead(MaxSizeBox, MaxSizeUnit, "at most", out long? max)) return;
+            var (minOk, min) = await TryRead(MinSizeBox, MinSizeUnit, "at least");
+            if (!minOk) return;
+            var (maxOk, max) = await TryRead(MaxSizeBox, MaxSizeUnit, "at most");
+            if (!maxOk) return;
 
             if (min.HasValue && max.HasValue && min > max)
             {
-                ThemedDialog.Show("The 'at least' size is bigger than the 'at most' size, so nothing could match.",
-                    "Check the sizes", MessageBoxButton.OK, MessageBoxImage.Warning, this);
+                await ThemedDialog.Show("The 'at least' size is bigger than the 'at most' size, so nothing could match.",
+                    "Check the sizes", DialogButtons.OK, DialogIcon.Warning, this);
                 return;
             }
 
@@ -91,42 +83,42 @@ namespace GUI
                 MaxSize = max
             };
 
-            DialogResult = true;
+            Close(true);
         }
 
-        private bool TryRead(TextBox box, ComboBox unit, string label, out long? bytes)
+        private void CancelButton_Click(object? sender, RoutedEventArgs e) => Close(false);
+
+        private async Task<(bool Ok, long? Bytes)> TryRead(TextBox box, ComboBox unit, string label)
         {
-            bytes = null;
-            string text = box.Text.Trim();
-            if (text.Length == 0) return true;
+            string text = (box.Text ?? "").Trim();
+            if (text.Length == 0) return (true, null);
 
             if (!double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out double value) &&
                 !double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value))
             {
-                ThemedDialog.Show($"'{text}' is not a number, so the '{label}' size cannot be used.",
-                    "Check the sizes", MessageBoxButton.OK, MessageBoxImage.Warning, this);
+                await ThemedDialog.Show($"'{text}' is not a number, so the '{label}' size cannot be used.",
+                    "Check the sizes", DialogButtons.OK, DialogIcon.Warning, this);
                 box.Focus();
                 box.SelectAll();
-                return false;
+                return (false, null);
             }
 
             if (value < 0)
             {
-                ThemedDialog.Show($"The '{label}' size cannot be negative.",
-                    "Check the sizes", MessageBoxButton.OK, MessageBoxImage.Warning, this);
+                await ThemedDialog.Show($"The '{label}' size cannot be negative.",
+                    "Check the sizes", DialogButtons.OK, DialogIcon.Warning, this);
                 box.Focus();
                 box.SelectAll();
-                return false;
+                return (false, null);
             }
 
-            if (value == 0) return true;
+            if (value == 0) return (true, null);
 
             int index = Math.Clamp(unit.SelectedIndex, 0, UnitMultipliers.Length - 1);
-            bytes = (long)Math.Round(value * UnitMultipliers[index]);
-            return true;
+            return (true, (long)Math.Round(value * UnitMultipliers[index]));
         }
 
-        private void ClearButton_Click(object sender, RoutedEventArgs e)
+        private void ClearButton_Click(object? sender, RoutedEventArgs e)
         {
             TypeSelector.SelectedIndex = 0;
             MinSizeBox.Text = "";

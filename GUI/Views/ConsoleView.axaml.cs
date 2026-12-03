@@ -1,7 +1,8 @@
 using System;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Threading;
+using Avalonia.Controls;
+using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
 
 namespace GUI.Views
 {
@@ -15,9 +16,13 @@ namespace GUI.Views
         {
             InitializeComponent();
             refresh.Tick += Refresh_Tick;
+
+            // The dock detaches and reattaches the view whenever its pane is moved or floated
+            Loaded += OnLoaded;
+            Unloaded += OnUnloaded;
         }
 
-        private void OnLoaded(object sender, RoutedEventArgs e)
+        private void OnLoaded(object? sender, RoutedEventArgs e)
         {
             Output.Text = ConsoleLog.Instance.TakeSnapshot();
             ScrollIfFollowing();
@@ -26,41 +31,44 @@ namespace GUI.Views
             refresh.Start();
         }
 
-        private void OnUnloaded(object sender, RoutedEventArgs e)
+        private void OnUnloaded(object? sender, RoutedEventArgs e)
         {
             refresh.Stop();
             ConsoleLog.Instance.Cleared -= OnLogCleared;
         }
 
-        private void OnLogCleared() => Dispatcher.Invoke(() => Output.Clear());
+        private void OnLogCleared() => Dispatcher.UIThread.Post(() => Output.Text = "");
 
         private void Refresh_Tick(object? sender, EventArgs e)
         {
             string text = ConsoleLog.Instance.DrainPending();
             if (text.Length == 0) return;
 
-            Output.AppendText(text);
+            string current = (Output.Text ?? "") + text;
 
             // Keep the box itself bounded
-            if (Output.Text.Length > MaxChars)
-                Output.Text = Output.Text[^(MaxChars / 2)..];
+            if (current.Length > MaxChars)
+                current = current[^(MaxChars / 2)..];
 
+            Output.Text = current;
             ScrollIfFollowing();
         }
 
         private void ScrollIfFollowing()
         {
             if (AutoScroll.IsChecked == true)
-                Output.ScrollToEnd();
+                Output.CaretIndex = Output.Text?.Length ?? 0;
         }
 
-        private void ClearButton_Click(object sender, RoutedEventArgs e) => ConsoleLog.Instance.Clear();
+        private void ClearButton_Click(object? sender, RoutedEventArgs e) => ConsoleLog.Instance.Clear();
 
-        private void CopyButton_Click(object sender, RoutedEventArgs e)
+        private async void CopyButton_Click(object? sender, RoutedEventArgs e)
         {
             try
             {
-                Clipboard.SetText(Output.Text);
+                var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+                if (clipboard != null)
+                    await clipboard.SetTextAsync(Output.Text ?? "");
             }
             catch (Exception ex)
             {

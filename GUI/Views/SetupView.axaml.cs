@@ -3,13 +3,16 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using System.Windows;
-using System.Windows.Controls;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform.Storage;
 using Core;
-using Microsoft.Win32;
 
 namespace GUI.Views
 {
+    public sealed record GameOption(string Name, Bitmap Icon, string Id);
+
     public partial class SetupView : UserControl
     {
         public event EventHandler<PackageSelection>? Confirmed;
@@ -39,20 +42,20 @@ namespace GUI.Views
         private bool IsPrivateBuild => PrivateBuildTab is { IsChecked: true };
 
         #region build type
-        private void BuildType_Changed(object sender, RoutedEventArgs e)
+        private void BuildType_Changed(object? sender, RoutedEventArgs e)
         {
             // Fires once during InitializeComponent, before the rest of the form exists
             if (PublicForm == null || PrivateForm == null) return;
 
             bool priv = IsPrivateBuild;
 
-            PublicForm.Visibility = priv ? Visibility.Collapsed : Visibility.Visible;
-            PrivateForm.Visibility = priv ? Visibility.Visible : Visibility.Collapsed;
+            PublicForm.IsVisible = !priv;
+            PrivateForm.IsVisible = priv;
 
             ConfirmButton.IsEnabled = priv ? PrivateFieldsFilled() : selectedCategory != null;
         }
 
-        private void PrivateField_TextChanged(object sender, TextChangedEventArgs e)
+        private void PrivateField_TextChanged(object? sender, TextChangedEventArgs e)
         {
             // The boxes raise this while the form is still being built
             if (ConfirmButton == null || !IsPrivateBuild) return;
@@ -67,17 +70,17 @@ namespace GUI.Views
             new[] { MidBox, StokenBox, StuidBox, LauncherIdBox, DeviceIdBox, PlatAppBox };
 
         private PrivateBuildCredentials ReadCredentials() => new(
-            MidBox.Text.Trim(),
-            StokenBox.Text.Trim(),
-            StuidBox.Text.Trim(),
-            LauncherIdBox.Text.Trim(),
-            DeviceIdBox.Text.Trim(),
-            PlatAppBox.Text.Trim());
+            (MidBox.Text ?? "").Trim(),
+            (StokenBox.Text ?? "").Trim(),
+            (StuidBox.Text ?? "").Trim(),
+            (LauncherIdBox.Text ?? "").Trim(),
+            (DeviceIdBox.Text ?? "").Trim(),
+            (PlatAppBox.Text ?? "").Trim());
         #endregion
 
         private void ShowLoading(bool busy)
         {
-            LoadingOverlay.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+            LoadingOverlay.IsVisible = busy;
             if (busy) TaskbarProgress.Indeterminate();
             else TaskbarProgress.Clear();
         }
@@ -85,26 +88,22 @@ namespace GUI.Views
         private void ResetGameCombo()
         {
             GameCombo.ItemsSource = null;
-            var source = new[]
+            var source = new List<GameOption>
             {
-                new { Name = "Genshin Impact", Icon = "pack://application:,,,/icons/hk4e.png", Id = "hk4e" },
-                new { Name = "Honkai: Star Rail", Icon = "pack://application:,,,/icons/hkrpg.png", Id = "hkrpg" },
-                new { Name = "Zenless Zone Zero", Icon = "pack://application:,,,/icons/nap.png", Id = "nap" },
+                new("Genshin Impact", Icons.Genshin, "hk4e"),
+                new("Honkai: Star Rail", Icons.StarRail, "hkrpg"),
+                new("Zenless Zone Zero", Icons.Zenless, "nap"),
                 // TODO: add hi3 support
             };
 
             if (selectedMode == "Sophon")
-            {
-                var list = source.ToList();
-                list.Add(new { Name = "Custom Sophon URL", Icon = "pack://application:,,,/icons/custom.png", Id = "custom" });
-                source = list.ToArray();
-            }
+                source.Add(new("Custom Sophon URL", Icons.Custom, "custom"));
 
             GameCombo.ItemsSource = source;
         }
 
         #region mode selection
-        private void ModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        private void ModeCombo_SelectionChanged(object? sender, SelectionChangedEventArgs e)
         {
             selectedMode = (ModeCombo.SelectedItem as ComboBoxItem)?.Content?.ToString();
 
@@ -126,42 +125,42 @@ namespace GUI.Views
             ConfirmButton.IsEnabled = false;
         }
 
-        private void ModeHelpButton_Click(object sender, RoutedEventArgs e)
+        private void ModeHelpButton_Click(object? sender, RoutedEventArgs e)
         {
-            ThemedDialog.Show(
+            _ = ThemedDialog.Show(
                 "Sophon mode is the new method to download files, it is better & faster.\n\nScattered files is the old method, while older it provides content such as full game zip, update zip, and files from versions earlier than when sophon was available, consider it the legacy mode.",
-                "Mode Information", MessageBoxButton.OK, MessageBoxImage.Information);
+                "Mode Information", DialogButtons.OK, DialogIcon.Information);
         }
         #endregion
 
         #region game selection
-        private async void GameCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        private async void GameCombo_SelectionChanged(object? sender, SelectionChangedEventArgs e)
         {
             if (GameCombo.SelectedItem == null) return;
-            selectedGame = ((dynamic)GameCombo.SelectedItem).Id;
+            selectedGame = ((GameOption)GameCombo.SelectedItem).Id;
 
             ServerCombo.ItemsSource = null;
             VersionCombo.ItemsSource = null;
 
-            CustomSophonTitle.Visibility = Visibility.Hidden;
-            CustomSophonUrl.Visibility = Visibility.Hidden;
+            CustomSophonTitle.IsVisible = false;
+            CustomSophonUrl.IsVisible = false;
             CustomSophonUrl.Text = "";
             customSophonUrl = "";
-            CheckSophonButton.Visibility = Visibility.Hidden;
+            CheckSophonButton.IsVisible = false;
 
-            ServerTitle.Visibility = Visibility.Visible;
-            ServerCombo.Visibility = Visibility.Visible;
+            ServerTitle.IsVisible = true;
+            ServerCombo.IsVisible = true;
 
             if (selectedMode == "Sophon")
             {
                 if (selectedGame == "custom")
                 {
-                    CustomSophonTitle.Visibility = Visibility.Visible;
-                    CustomSophonUrl.Visibility = Visibility.Visible;
-                    CheckSophonButton.Visibility = Visibility.Visible;
+                    CustomSophonTitle.IsVisible = true;
+                    CustomSophonUrl.IsVisible = true;
+                    CheckSophonButton.IsVisible = true;
 
-                    ServerTitle.Visibility = Visibility.Hidden;
-                    ServerCombo.Visibility = Visibility.Hidden;
+                    ServerTitle.IsVisible = false;
+                    ServerCombo.IsVisible = false;
                 }
                 else
                 {
@@ -203,13 +202,13 @@ namespace GUI.Views
             ConfirmButton.IsEnabled = false;
         }
 
-        private async void CheckSophonButton_Click(object sender, RoutedEventArgs e)
+        private async void CheckSophonButton_Click(object? sender, RoutedEventArgs e)
         {
             ShowLoading(true);
 
             try
             {
-                customSophonUrl = CustomSophonUrl.Text;
+                customSophonUrl = (CustomSophonUrl.Text ?? "").Trim();
                 var version = await Sophon.CheckBuild(customSophonUrl);
                 VersionCombo.ItemsSource = null;
                 VersionCombo.ItemsSource = new[] { version };
@@ -222,8 +221,8 @@ namespace GUI.Views
             }
             catch
             {
-                ThemedDialog.Show("Failed to fetch sophon build from the provided URL. Make sure it is a /getBuild URL and try again.",
-                    "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                await ThemedDialog.Show("Failed to fetch sophon build from the provided URL. Make sure it is a /getBuild URL and try again.",
+                    "Error", DialogButtons.OK, DialogIcon.Error);
             }
             finally
             {
@@ -233,10 +232,10 @@ namespace GUI.Views
         #endregion
 
         #region server selection
-        private async void ServerCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        private async void ServerCombo_SelectionChanged(object? sender, SelectionChangedEventArgs e)
         {
             if (ServerCombo.SelectedItem == null) return;
-            selectedServer = (ServerCombo.SelectedItem as ComboBoxItem)?.Content.ToString();
+            selectedServer = (ServerCombo.SelectedItem as ComboBoxItem)?.Content?.ToString();
 
             VersionCombo.IsEnabled = false;
             CategoryCombo.IsEnabled = false;
@@ -275,7 +274,7 @@ namespace GUI.Views
         #endregion
 
         #region version selection
-        private async void VersionCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        private async void VersionCombo_SelectionChanged(object? sender, SelectionChangedEventArgs e)
         {
             if (VersionCombo.SelectedItem == null) return;
             selectedVersion = VersionCombo.SelectedItem?.ToString();
@@ -330,7 +329,7 @@ namespace GUI.Views
         #endregion
 
         #region package selection
-        private void CategoryCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        private void CategoryCombo_SelectionChanged(object? sender, SelectionChangedEventArgs e)
         {
             selectedCategory = (CategoryCombo.SelectedItem as ComboBoxItem)?.Tag as string;
             DiffMode.IsChecked = false;
@@ -354,7 +353,7 @@ namespace GUI.Views
         }
         #endregion
 
-        private async void Confirm_Click(object? sender = null, RoutedEventArgs? e = null)
+        private async void Confirm_Click(object? sender, RoutedEventArgs e)
         {
             if (IsPrivateBuild)
             {
@@ -421,24 +420,36 @@ namespace GUI.Views
                 ""));
         }
 
-        private void StokenFileButton_Click(object sender, RoutedEventArgs e)
+        private async void StokenFileButton_Click(object? sender, RoutedEventArgs e)
         {
-            var dlg = new OpenFileDialog
-            {
-                Filter = "SToken Build|getBuildWithStokenLogin.json|JSON Files (*.json)|*.json",
-                Multiselect = false
-            };
+            var storage = TopLevel.GetTopLevel(this)?.StorageProvider;
+            if (storage == null) return;
 
-            if (dlg.ShowDialog() != true)
+            var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "Load getBuildWithStokenLogin",
+                AllowMultiple = false,
+                FileTypeFilter = new[]
+                {
+                    new FilePickerFileType("SToken Build") { Patterns = new[] { "getBuildWithStokenLogin.json" } },
+                    new FilePickerFileType("JSON Files") { Patterns = new[] { "*.json" } }
+                }
+            });
+
+            if (files.Count == 0)
                 return;
 
             try
             {
-                string json = File.ReadAllText(dlg.FileName);
+                string json;
+                await using (var stream = await files[0].OpenReadAsync())
+                using (var reader = new StreamReader(stream))
+                    json = await reader.ReadToEndAsync();
+
                 if (string.IsNullOrWhiteSpace(json))
                 {
-                    ThemedDialog.Show("That file is empty.", "Error",
-                        MessageBoxButton.OK, MessageBoxImage.Warning);
+                    await ThemedDialog.Show("That file is empty.", "Error",
+                        DialogButtons.OK, DialogIcon.Warning);
                     return;
                 }
 
@@ -453,7 +464,7 @@ namespace GUI.Views
         private static void Report(string message, Exception ex)
         {
             Console.WriteLine($"{message}\n{ex}");
-            ThemedDialog.Show($"{message}\n\n{ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            _ = ThemedDialog.Show($"{message}\n\n{ex.Message}", "Error", DialogButtons.OK, DialogIcon.Error);
         }
     }
 }

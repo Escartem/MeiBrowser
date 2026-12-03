@@ -1,50 +1,36 @@
 <UserControl x:Class="GUI.Views.SetupView"
-             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             mc:Ignorable="d"
+             xmlns:views="using:GUI.Views"
              Background="{DynamicResource WindowBackgroundBrush}">
 
-    <UserControl.Resources>
-        <Style x:Key="BuildTypeTab" TargetType="RadioButton">
-            <Setter Property="Foreground" Value="{DynamicResource WindowForegroundBrush}"/>
+    <UserControl.Styles>
+        <!-- The two halves of the build type switch -->
+        <Style Selector="RadioButton.buildTab">
             <Setter Property="Height" Value="32"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
             <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="Chrome" Background="Transparent" SnapsToDevicePixels="True">
-                            <TextBlock Text="{TemplateBinding Content}" FontSize="13"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center"
-                                       Foreground="{TemplateBinding Foreground}"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Chrome" Property="Background"
-                                        Value="{DynamicResource ControlBackgroundBrush}"/>
-                            </Trigger>
-                            <!-- Last so the selected half stays highlighted while hovered -->
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Chrome" Property="Background"
-                                        Value="{DynamicResource ControlHighlightBrush}"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
+                <ControlTemplate>
+                    <Border x:Name="Chrome" Background="Transparent">
+                        <ContentPresenter Content="{TemplateBinding Content}" FontSize="13"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                </ControlTemplate>
             </Setter>
         </Style>
+        <Style Selector="RadioButton.buildTab:pointerover /template/ Border#Chrome">
+            <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
+        </Style>
+        <!-- Last so the selected half stays highlighted while hovered -->
+        <Style Selector="RadioButton.buildTab:checked /template/ Border#Chrome">
+            <Setter Property="Background" Value="{DynamicResource ControlHighlightBrush}"/>
+        </Style>
 
-        <Style x:Key="CredentialBox" TargetType="TextBox">
+        <Style Selector="TextBox.credential">
             <Setter Property="Height" Value="28"/>
             <Setter Property="Margin" Value="15,6,15,6"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource WindowForegroundBrush}"/>
-            <Setter Property="CaretBrush" Value="{DynamicResource WindowForegroundBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
         </Style>
-    </UserControl.Resources>
+    </UserControl.Styles>
 
     <Grid>
         <!-- The form keeps its own width so it does not stretch across a maximised window -->
@@ -67,14 +53,14 @@
                     </Grid.ColumnDefinitions>
 
                     <RadioButton x:Name="PublicBuildTab" Grid.Column="0" GroupName="BuildType"
-                                 Style="{StaticResource BuildTypeTab}" Content="Public Build"
-                                 IsChecked="True" Checked="BuildType_Changed"/>
+                                 Classes="buildTab" Content="Public Build"
+                                 IsChecked="True" IsCheckedChanged="BuildType_Changed"/>
 
                     <Border Grid.Column="1" Background="{DynamicResource ControlBorderBrush}"/>
 
                     <RadioButton x:Name="PrivateBuildTab" Grid.Column="2" GroupName="BuildType"
-                                 Style="{StaticResource BuildTypeTab}" Content="Beta / Private Build"
-                                 Checked="BuildType_Changed"/>
+                                 Classes="buildTab" Content="Beta / Private Build"
+                                 IsCheckedChanged="BuildType_Changed"/>
                 </Grid>
             </Border>
 
@@ -106,10 +92,10 @@
                 <TextBlock Grid.Row="1" Grid.Column="0" Text="Game:" VerticalAlignment="Center"/>
                 <ComboBox Margin="15" Grid.Row="1" Grid.Column="1" x:Name="GameCombo" Height="30" IsEnabled="False" SelectionChanged="GameCombo_SelectionChanged">
                     <ComboBox.ItemTemplate>
-                        <DataTemplate>
+                        <DataTemplate x:DataType="views:GameOption">
                             <StackPanel Orientation="Horizontal">
                                 <Image Source="{Binding Icon}" Width="24" Height="24" Margin="0,0,5,0"/>
-                                <TextBlock Text="{Binding Name}"/>
+                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </DataTemplate>
                     </ComboBox.ItemTemplate>
@@ -122,12 +108,9 @@
                         SelectionChanged="ServerCombo_SelectionChanged" />
 
                 <!-- Custom sophon -->
-                <TextBlock x:Name="CustomSophonTitle" Visibility="Hidden" Grid.Row="2" Grid.Column="0" Text="URL:" VerticalAlignment="Center"/>
-                <TextBox Visibility="Hidden" x:Name="CustomSophonUrl" Margin="15" Grid.Column="1" Grid.Row="2" Height="30"
-                         Background="{DynamicResource ControlBackgroundBrush}" Foreground="{DynamicResource WindowForegroundBrush}"
-                         CaretBrush="{DynamicResource WindowForegroundBrush}" BorderBrush="{DynamicResource ControlBorderBrush}"
-                         BorderThickness="1"/>
-                <Button Visibility="Hidden" x:Name="CheckSophonButton" Grid.Row="2" Grid.Column="2" Content="Check" Height="32" Width="75"
+                <TextBlock x:Name="CustomSophonTitle" IsVisible="False" Grid.Row="2" Grid.Column="0" Text="URL:" VerticalAlignment="Center"/>
+                <TextBox IsVisible="False" x:Name="CustomSophonUrl" Margin="15" Grid.Column="1" Grid.Row="2" Height="30"/>
+                <Button IsVisible="False" x:Name="CheckSophonButton" Grid.Row="2" Grid.Column="2" Content="Check" Height="32" Width="75"
                     HorizontalAlignment="Right" Click="CheckSophonButton_Click" />
 
                 <!-- Version -->
@@ -149,7 +132,7 @@
             </Grid>
 
             <!-- Beta / private build form -->
-            <Grid x:Name="PrivateForm" Grid.Row="2" Visibility="Collapsed">
+            <Grid x:Name="PrivateForm" Grid.Row="2" IsVisible="False">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
@@ -166,27 +149,27 @@
                 </Grid.ColumnDefinitions>
 
                 <TextBlock Grid.Row="0" Grid.Column="0" Text="mid:" VerticalAlignment="Center"/>
-                <TextBox x:Name="MidBox" Grid.Row="0" Grid.Column="1" Style="{StaticResource CredentialBox}"
+                <TextBox x:Name="MidBox" Grid.Row="0" Grid.Column="1" Classes="credential"
                          TextChanged="PrivateField_TextChanged"/>
 
                 <TextBlock Grid.Row="1" Grid.Column="0" Text="stoken:" VerticalAlignment="Center"/>
-                <TextBox x:Name="StokenBox" Grid.Row="1" Grid.Column="1" Style="{StaticResource CredentialBox}"
+                <TextBox x:Name="StokenBox" Grid.Row="1" Grid.Column="1" Classes="credential"
                          TextChanged="PrivateField_TextChanged"/>
 
                 <TextBlock Grid.Row="2" Grid.Column="0" Text="stuid:" VerticalAlignment="Center"/>
-                <TextBox x:Name="StuidBox" Grid.Row="2" Grid.Column="1" Style="{StaticResource CredentialBox}"
+                <TextBox x:Name="StuidBox" Grid.Row="2" Grid.Column="1" Classes="credential"
                          TextChanged="PrivateField_TextChanged"/>
 
                 <TextBlock Grid.Row="3" Grid.Column="0" Text="launcher_id:" VerticalAlignment="Center"/>
-                <TextBox x:Name="LauncherIdBox" Grid.Row="3" Grid.Column="1" Style="{StaticResource CredentialBox}"
+                <TextBox x:Name="LauncherIdBox" Grid.Row="3" Grid.Column="1" Classes="credential"
                          TextChanged="PrivateField_TextChanged"/>
 
                 <TextBlock Grid.Row="4" Grid.Column="0" Text="device_id:" VerticalAlignment="Center"/>
-                <TextBox x:Name="DeviceIdBox" Grid.Row="4" Grid.Column="1" Style="{StaticResource CredentialBox}"
+                <TextBox x:Name="DeviceIdBox" Grid.Row="4" Grid.Column="1" Classes="credential"
                          TextChanged="PrivateField_TextChanged"/>
 
                 <TextBlock Grid.Row="5" Grid.Column="0" Text="plat_app:" VerticalAlignment="Center"/>
-                <TextBox x:Name="PlatAppBox" Grid.Row="5" Grid.Column="1" Style="{StaticResource CredentialBox}"
+                <TextBox x:Name="PlatAppBox" Grid.Row="5" Grid.Column="1" Classes="credential"
                          TextChanged="PrivateField_TextChanged"/>
 
                 <Border Grid.Row="6" Grid.ColumnSpan="2" Height="1" Margin="15,12,15,12"
@@ -205,7 +188,7 @@
                     Click="Confirm_Click" />
         </Grid>
 
-        <Grid x:Name="LoadingOverlay" Background="#80000000" Visibility="Collapsed">
+        <Grid x:Name="LoadingOverlay" Background="#80000000" IsVisible="False">
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                 <TextBlock Text="Loading..." Foreground="White" FontSize="16" HorizontalAlignment="Center"/>
                 <ProgressBar IsIndeterminate="True" Width="200" Height="16" Margin="0,8,0,0"/>

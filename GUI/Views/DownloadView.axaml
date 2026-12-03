@@ -1,29 +1,10 @@
 <UserControl x:Class="GUI.Views.DownloadView"
-             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             mc:Ignorable="d"
+             xmlns:local="using:GUI"
+             xmlns:views="using:GUI.Views"
+             x:DataType="views:DownloadView"
              Background="{DynamicResource WindowBackgroundBrush}">
-
-    <UserControl.Resources>
-        <!-- Thin bar used on each file row -->
-        <Style x:Key="FileRowBar" TargetType="ProgressBar">
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ProgressBar">
-                        <Border Background="{TemplateBinding Background}" SnapsToDevicePixels="True">
-                            <Grid ClipToBounds="True">
-                                <Rectangle x:Name="PART_Track" Fill="Transparent"/>
-                                <Border x:Name="PART_Indicator" HorizontalAlignment="Left"
-                                        Background="{TemplateBinding Foreground}"/>
-                            </Grid>
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-    </UserControl.Resources>
 
     <Grid>
         <!-- Square panel matching the rest of the app's chrome -->
@@ -75,12 +56,12 @@
                                 <TextBlock x:Name="NetworkRateText" FontSize="11" HorizontalAlignment="Right"
                                            Foreground="#5CB0FF"/>
                             </Grid>
-                            <Border Height="20" Margin="0,3,0,0" SnapsToDevicePixels="True"
+                            <Border Height="20" Margin="0,3,0,0"
                                     Background="{DynamicResource ControlBackgroundBrush}"
                                     BorderBrush="{DynamicResource ControlBorderBrush}" BorderThickness="1">
                                 <Canvas x:Name="NetworkCanvas" ClipToBounds="True">
                                     <Polyline x:Name="NetworkLine" Stroke="#5CB0FF" StrokeThickness="1.2"
-                                              StrokeLineJoin="Round"/>
+                                              StrokeJoin="Round"/>
                                 </Canvas>
                             </Border>
                         </StackPanel>
@@ -92,12 +73,12 @@
                                 <TextBlock x:Name="DiskRateText" FontSize="11" HorizontalAlignment="Right"
                                            Foreground="#C08AFF"/>
                             </Grid>
-                            <Border Height="20" Margin="0,3,0,0" SnapsToDevicePixels="True"
+                            <Border Height="20" Margin="0,3,0,0"
                                     Background="{DynamicResource ControlBackgroundBrush}"
                                     BorderBrush="{DynamicResource ControlBorderBrush}" BorderThickness="1">
                                 <Canvas x:Name="DiskCanvas" ClipToBounds="True">
                                     <Polyline x:Name="DiskLine" Stroke="#C08AFF" StrokeThickness="1.2"
-                                              StrokeLineJoin="Round"/>
+                                              StrokeJoin="Round"/>
                                 </Canvas>
                             </Border>
                         </StackPanel>
@@ -114,7 +95,7 @@
                     <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,6">
                         <ItemsControl ItemsSource="{Binding ActiveDownloads}">
                             <ItemsControl.ItemTemplate>
-                                <DataTemplate>
+                                <DataTemplate x:DataType="local:ActiveDownloadRow">
                                     <Grid Margin="16,4" Height="24">
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="*"/>
@@ -127,15 +108,12 @@
 
                                         <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Name}" FontSize="12"
                                                    Foreground="{DynamicResource WindowForegroundBrush}"
-                                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding Key}"/>
+                                                   TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Key}"/>
                                         <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Status}" FontSize="12"
                                                    Margin="12,0,0,0" Foreground="{Binding StatusBrush}"/>
 
-                                        <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Height="3"
-                                                     Style="{StaticResource FileRowBar}"
+                                        <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Classes="fileRow"
                                                      Minimum="0" Maximum="100" Value="{Binding Percent, Mode=OneWay}"
-                                                     Background="{DynamicResource ControlBackgroundBrush}"
-                                                     BorderThickness="0"
                                                      Foreground="{Binding StatusBrush}"/>
                                     </Grid>
                                 </DataTemplate>

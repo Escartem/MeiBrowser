@@ -1,5 +1,5 @@
 using Newtonsoft.Json.Linq;
-using ZstdNet;
+using ZstdSharp;
 
 namespace Core
 {

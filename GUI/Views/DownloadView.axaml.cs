@@ -4,11 +4,10 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Media;
-using System.Windows.Shapes;
-using System.Windows.Shell;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Shapes;
+using Avalonia.Interactivity;
 using Core;
 
 namespace GUI.Views
@@ -43,7 +42,7 @@ namespace GUI.Views
         public string Label { get; private set; } = "Download";
 
         #region pause
-        private void PauseButton_Click(object sender, RoutedEventArgs e)
+        private void PauseButton_Click(object? sender, RoutedEventArgs e)
         {
             if (!isRunning) return;
 
@@ -63,34 +62,37 @@ namespace GUI.Views
             TaskbarProgress.ReportDownload(this, DownloadBar.Value / 100, ProgressState());
         }
 
-        private TaskbarItemProgressState ProgressState() =>
-            pause.IsPaused ? TaskbarItemProgressState.Paused : TaskbarItemProgressState.Normal;
+        private TaskbarState ProgressState() =>
+            pause.IsPaused ? TaskbarState.Paused : TaskbarState.Normal;
         #endregion
 
-        public bool RequestCancel(bool confirm = true)
+        /// Asks first, then cancels. False when the user said no or there was nothing to cancel
+        public async Task<bool> ConfirmCancelAsync()
         {
             if (cancellation is not { IsCancellationRequested: false })
                 return false;
 
-            if (confirm)
-            {
-                var answer = ThemedDialog.Show(
-                    "Stop the download?\n\nFiles that already finished are kept, so downloading to the same folder later picks up where this left off.",
-                    "Cancel download", MessageBoxButton.YesNo, MessageBoxImage.Question, Window.GetWindow(this));
+            var answer = await ThemedDialog.Show(
+                "Stop the download?\n\nFiles that already finished are kept, so downloading to the same folder later picks up where this left off.",
+                "Cancel download", DialogButtons.YesNo, DialogIcon.Question, TopLevel.GetTopLevel(this) as Window);
 
-                if (answer != MessageBoxResult.Yes)
-                    return false;
-            }
-
-            // The download may well have finished while the confirmation was sitting open
-            if (cancellation is not { IsCancellationRequested: false })
+            if (answer != DialogResult.Yes)
                 return false;
 
+            // The download may well have finished while the confirmation was sitting open
+            return Cancel();
+        }
+
+        /// Cancels without asking. False when there was nothing to cancel
+        public bool Cancel()
+        {
+            if (cancellation is not { IsCancellationRequested: false })
+                return false;
 
             CancelDownloadButton.IsEnabled = false;
             CancelDownloadButton.Content = "Cancelling...";
             PauseButton.IsEnabled = false;
-            TaskbarProgress.ReportDownload(this, DownloadBar.Value / 100, TaskbarItemProgressState.Paused);
+            TaskbarProgress.ReportDownload(this, DownloadBar.Value / 100, TaskbarState.Paused);
 
             // A paused worker would otherwise sit on the latch instead of noticing the cancel
             pause.Resume();
@@ -114,7 +116,7 @@ namespace GUI.Views
             DownloadText.Text = "Fetching the file list...";
             DownloadDetail.Text = "";
             ActiveFilesEmpty.Text = "This can take a moment.";
-            ActiveFilesEmpty.Visibility = Visibility.Visible;
+            ActiveFilesEmpty.IsVisible = true;
             PauseButton.IsEnabled = false;
             PauseButton.Content = session.Paused ? "Resume" : "Pause";
 
@@ -144,9 +146,9 @@ namespace GUI.Views
                 PauseButton.IsEnabled = false;
                 CancelDownloadButton.Content = "Close";
 
-                ThemedDialog.Show($"'{session.SourceTitle}' could not be picked up again.\n\n{ex.Message}\n\n" +
+                _ = ThemedDialog.Show($"'{session.SourceTitle}' could not be picked up again.\n\n{ex.Message}\n\n" +
                                   "It will be tried again on next launch. Close its tab to forget it.",
-                    "Restore failed", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    "Restore failed", DialogButtons.OK, DialogIcon.Warning);
 
                 // Kept on disk, so a passing network problem does not throw the download away
                 Finished?.Invoke(this, DownloadOutcome.RestoreFailed);
@@ -161,7 +163,7 @@ namespace GUI.Views
 
             if (cancellation is { IsCancellationRequested: true })
             {
-                // RequestCancel already claimed a taskbar slot, and RunAsync is not there to free it
+                // Cancel already claimed a taskbar slot, and RunAsync is not there to free it
                 cancellation.Dispose();
                 cancellation = null;
                 isRunning = false;
@@ -190,14 +192,20 @@ namespace GUI.Views
             DownloadDetail.Text = "";
             ActiveDownloads.Clear();
             ActiveFilesEmpty.Text = "Preparing...";
-            ActiveFilesEmpty.Visibility = Visibility.Visible;
+            ActiveFilesEmpty.IsVisible = true;
             ResetMeters();
             TaskbarProgress.ReportDownload(this, 0, ProgressState());
 
             var progress = new Progress<DownloadProgress>(p =>
             {
+                // Reports are queued on the UI thread, so the last ones can land after the run
+                // ended. They may still update the numbers, but must not claim the taskbar again
+                // or bring back the rows the run already cleared
+                bool live = isRunning;
+
                 DownloadBar.Value = p.Fraction * 100;
-                TaskbarProgress.ReportDownload(this, p.Fraction, ProgressState());
+                if (live)
+                    TaskbarProgress.ReportDownload(this, p.Fraction, ProgressState());
 
                 string speed = p.BytesPerSecond > 0 ? $"{Utils.FormatSize((long)p.BytesPerSecond)}/s" : "--";
                 string eta = p.Eta is { } left && left > TimeSpan.Zero ? FormatEta(left) : "--";
@@ -209,7 +217,8 @@ namespace GUI.Views
                     (p.FilesFailed > 0 ? $"  -  {p.FilesFailed} failed" : "");
 
                 UpdateMeters(p);
-                SyncActiveRows(p.ActiveFiles);
+                if (live)
+                    SyncActiveRows(p.ActiveFiles);
             });
 
             DownloadResult? result = null;
@@ -245,9 +254,9 @@ namespace GUI.Views
             {
                 HeadingText.Text = "Download failed";
                 ActiveFilesEmpty.Text = fatal.Message;
-                ActiveFilesEmpty.Visibility = Visibility.Visible;
-                ThemedDialog.Show($"The download could not be started.\n\n{fatal.Message}",
-                    "Download failed", MessageBoxButton.OK, MessageBoxImage.Error);
+                ActiveFilesEmpty.IsVisible = true;
+                _ = ThemedDialog.Show($"The download could not be started.\n\n{fatal.Message}",
+                    "Download failed", DialogButtons.OK, DialogIcon.Error);
                 Finished?.Invoke(this, DownloadOutcome.Failed);
                 return;
             }
@@ -260,8 +269,8 @@ namespace GUI.Views
 
             if (result.Cancelled)
             {
-                ThemedDialog.Show("Download cancelled. Finished files were kept, so restarting will resume where it stopped.",
-                    "Cancelled", MessageBoxButton.OK, MessageBoxImage.Information);
+                _ = ThemedDialog.Show("Download cancelled. Finished files were kept, so restarting will resume where it stopped.",
+                    "Cancelled", DialogButtons.OK, DialogIcon.Information);
                 Finished?.Invoke(this, DownloadOutcome.Cancelled);
                 return;
             }
@@ -270,36 +279,36 @@ namespace GUI.Views
             {
                 HeadingText.Text = "Download complete";
                 ActiveFilesEmpty.Text = $"All {result.Succeeded} file(s) downloaded and verified.";
-                ActiveFilesEmpty.Visibility = Visibility.Visible;
+                ActiveFilesEmpty.IsVisible = true;
                 DownloadBar.Value = 100;
 
-                ThemedDialog.Show($"All {result.Succeeded} file(s) downloaded and verified." +
+                _ = ThemedDialog.Show($"All {result.Succeeded} file(s) downloaded and verified." +
                                   (result.Skipped > 0 ? $"\n{result.Skipped} were already present." : ""),
-                    "Done", MessageBoxButton.OK, MessageBoxImage.Information);
+                    "Done", DialogButtons.OK, DialogIcon.Information);
                 Finished?.Invoke(this, DownloadOutcome.Completed);
                 return;
             }
 
             HeadingText.Text = "Finished with errors";
             ActiveFilesEmpty.Text = $"{result.Succeeded} completed, {result.Failures.Count} failed. See the console tab.";
-            ActiveFilesEmpty.Visibility = Visibility.Visible;
+            ActiveFilesEmpty.IsVisible = true;
 
             var sample = string.Join("\n", result.Failures.Take(10).Select(f => $"- {Shorten(f.AssetName)}: {f.Reason}"));
             if (result.Failures.Count > 10)
                 sample += $"\n...and {result.Failures.Count - 10} more (see the console tab).";
 
-            ThemedDialog.Show(
+            _ = ThemedDialog.Show(
                 $"{result.Succeeded} file(s) completed, {result.Failures.Count} failed:\n\n{sample}\n\n" +
                 "Run the download again with the same folder to retry only what is missing.",
-                "Finished with errors", MessageBoxButton.OK, MessageBoxImage.Warning);
+                "Finished with errors", DialogButtons.OK, DialogIcon.Warning);
             Finished?.Invoke(this, DownloadOutcome.CompletedWithErrors);
         }
 
-        private void CancelDownloadButton_Click(object sender, RoutedEventArgs e)
+        private async void CancelDownloadButton_Click(object? sender, RoutedEventArgs e)
         {
             if (isRunning)
             {
-                RequestCancel();
+                await ConfirmCancelAsync();
                 return;
             }
 
@@ -322,25 +331,25 @@ namespace GUI.Views
 
         private static void DrawSparkline(Polyline line, Canvas canvas, RateMeter meter)
         {
-            double width = canvas.ActualWidth;
-            double height = canvas.ActualHeight;
+            double width = canvas.Bounds.Width;
+            double height = canvas.Bounds.Height;
             var history = meter.History;
 
             // Layout may not have run yet the first time the tab is shown
             if (width <= 1 || height <= 1 || history.Count < 2)
             {
-                line.Points = new PointCollection();
+                line.Points = new List<Point>();
                 return;
             }
 
             double peak = meter.Peak * 1.15;
             if (peak <= 0)
             {
-                line.Points = new PointCollection();
+                line.Points = new List<Point>();
                 return;
             }
 
-            var points = new PointCollection(history.Count);
+            var points = new List<Point>(history.Count);
             double step = width / (history.Count - 1);
             for (int i = 0; i < history.Count; i++)
             {
@@ -348,7 +357,6 @@ namespace GUI.Views
                 points.Add(new Point(i * step, height - 1 - scaled * (height - 2)));
             }
 
-            points.Freeze();
             line.Points = points;
         }
 
@@ -356,8 +364,8 @@ namespace GUI.Views
         {
             NetworkRateText.Text = "idle";
             DiskRateText.Text = "idle";
-            NetworkLine.Points = new PointCollection();
-            DiskLine.Points = new PointCollection();
+            NetworkLine.Points = new List<Point>();
+            DiskLine.Points = new List<Point>();
         }
         #endregion
 
@@ -382,7 +390,7 @@ namespace GUI.Views
                 row.Update(file);
             }
 
-            ActiveFilesEmpty.Visibility = ActiveDownloads.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
+            ActiveFilesEmpty.IsVisible = ActiveDownloads.Count == 0;
         }
 
         private static string FormatEta(TimeSpan span) =>
