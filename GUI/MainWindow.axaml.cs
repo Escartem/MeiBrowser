@@ -66,6 +66,8 @@ namespace GUI
             isInitializing = false;
             BuildFixedTabs();
             RestoreSessions();
+
+            _ = UpdateCheck.RunAsync(this);
         }
 
         #region dock
