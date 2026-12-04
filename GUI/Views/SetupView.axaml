@@ -191,7 +191,7 @@
         <Grid x:Name="LoadingOverlay" Background="#80000000" IsVisible="False">
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                 <TextBlock Text="Loading..." Foreground="White" FontSize="16" HorizontalAlignment="Center"/>
-                <ProgressBar IsIndeterminate="True" Width="200" Height="16" Margin="0,8,0,0"/>
+                <ProgressBar x:Name="LoadingBar" Width="200" Height="16" Margin="0,8,0,0"/>
             </StackPanel>
         </Grid>
     </Grid>

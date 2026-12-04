@@ -72,7 +72,7 @@
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                 <TextBlock x:Name="LoadingText" Text="Loading..." Foreground="White" FontSize="16"
                            HorizontalAlignment="Center"/>
-                <ProgressBar IsIndeterminate="True" Width="200" Height="16" Margin="0,8,0,0"/>
+                <ProgressBar x:Name="LoadingBar" Width="200" Height="16" Margin="0,8,0,0"/>
             </StackPanel>
         </Grid>
     </Grid>

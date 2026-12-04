@@ -65,6 +65,8 @@ namespace GUI.Views
         {
             LoadingText.Text = message;
             LoadingOverlay.IsVisible = busy;
+            LoadingBar.IsIndeterminate = false;
+            if (busy) Dispatcher.UIThread.Post(() => LoadingBar.IsIndeterminate = LoadingOverlay.IsVisible, DispatcherPriority.Loaded);
             if (busy) TaskbarProgress.Indeterminate();
             else TaskbarProgress.Clear();
         }

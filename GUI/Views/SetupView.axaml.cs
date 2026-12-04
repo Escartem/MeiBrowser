@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
+using Avalonia.Threading;
 using Avalonia.Platform.Storage;
 using Core;
 
@@ -81,6 +82,8 @@ namespace GUI.Views
         private void ShowLoading(bool busy)
         {
             LoadingOverlay.IsVisible = busy;
+            LoadingBar.IsIndeterminate = false;
+            if (busy) Dispatcher.UIThread.Post(() => LoadingBar.IsIndeterminate = LoadingOverlay.IsVisible, DispatcherPriority.Loaded);
             if (busy) TaskbarProgress.Indeterminate();
             else TaskbarProgress.Clear();
         }
