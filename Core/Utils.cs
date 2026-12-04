@@ -14,6 +14,8 @@ namespace Core
     {
         public static readonly Dictionary<(string, string), string> gameMap = new()
         {
+            {("OS", "hyg"), "viiywh5G2H"},
+            {("CN", "hyg"), "ERYDdvf0w8"},
             {("OS", "nap"), "U5hbdsT9W7"},
             {("CN", "nap"), "x6znKlJ0xK"},
             {("OS", "hkrpg"), "4ziysqXOQ8"},

@@ -12,9 +12,10 @@ namespace GUI
 
         public static Bitmap File { get; } = Load("file2.png");
         public static Bitmap Folder { get; } = Load("folder.png");
-        public static Bitmap Genshin { get; } = Load("hk4e.png");
-        public static Bitmap StarRail { get; } = Load("hkrpg.png");
-        public static Bitmap Zenless { get; } = Load("nap.png");
+        public static Bitmap HK4E { get; } = Load("hk4e.png");
+        public static Bitmap HKRPG { get; } = Load("hkrpg.png");
+        public static Bitmap NAP { get; } = Load("nap.png");
+        public static Bitmap HYG { get; } = Load("hyg.png");
         public static Bitmap Custom { get; } = Load("custom.png");
     }
 }

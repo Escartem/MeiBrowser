@@ -23,7 +23,7 @@ namespace Core
 
             var metaJson = await Dispatch.GetDispatchData();
 
-            var versions = ((JObject)metaJson[game]["sophonHashes"]).Properties().Select(p => p.Name).ToList();
+            var versions = (metaJson[game]?["sophonHashes"] as JObject)?.Properties().Select(p => p.Name).ToList() ?? new List<string>();
 
             if (!versions.Contains(latest))
                 versions.Add(latest);

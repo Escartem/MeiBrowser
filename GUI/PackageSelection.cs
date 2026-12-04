@@ -25,6 +25,7 @@ namespace GUI
                     "hk4e" => "Genshin",
                     "hkrpg" => "Star Rail",
                     "nap" => "ZZZ",
+                    "hyg" => "Petit Planet",
                     "bh3" => "Honkai 3rd",
                     "custom" => "Custom",
                     _ => Game

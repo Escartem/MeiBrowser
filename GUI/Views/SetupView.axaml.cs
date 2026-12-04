@@ -88,19 +88,25 @@ namespace GUI.Views
             else TaskbarProgress.Clear();
         }
 
+        /// No scattered files :(
+        private static readonly HashSet<string> ScatteredUnavailable = new() { "hyg" };
+
         private void ResetGameCombo()
         {
             GameCombo.ItemsSource = null;
             var source = new List<GameOption>
             {
-                new("Genshin Impact", Icons.Genshin, "hk4e"),
-                new("Honkai: Star Rail", Icons.StarRail, "hkrpg"),
-                new("Zenless Zone Zero", Icons.Zenless, "nap"),
+                new("Genshin Impact", Icons.HK4E, "hk4e"),
+                new("Honkai: Star Rail", Icons.HKRPG, "hkrpg"),
+                new("Zenless Zone Zero", Icons.NAP, "nap"),
+                new("Petit Planet", Icons.HYG, "hyg"),
                 // TODO: add hi3 support
             };
 
             if (selectedMode == "Sophon")
                 source.Add(new("Custom Sophon URL", Icons.Custom, "custom"));
+            else
+                source.RemoveAll(g => ScatteredUnavailable.Contains(g.Id));
 
             GameCombo.ItemsSource = source;
         }
