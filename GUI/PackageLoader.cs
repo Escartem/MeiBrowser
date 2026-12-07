@@ -13,7 +13,9 @@ namespace GUI
         {
             var (manifest, buildDownloadUrl) = selection.Mode == "Sophon"
                 ? await Sophon.GetManifest(selection.Game, selection.Version, selection.Region, selection.CategoryId, selection.StokenData)
-                : await Dispatch.GetFiles(selection.Game, selection.Version, selection.CategoryId);
+                : selection.LegacyPackage != null
+                    ? await selection.LegacyPackage.LoadAsync()
+                    : await Dispatch.GetFiles(selection.Game, selection.Version, selection.CategoryId);
 
             var assets = new List<SophonManifestAssetProperty>();
 

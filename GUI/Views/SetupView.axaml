@@ -114,7 +114,7 @@
                     HorizontalAlignment="Right" Click="CheckSophonButton_Click" />
 
                 <!-- Version -->
-                <TextBlock Grid.Row="3" Grid.Column="0" Text="Version:" VerticalAlignment="Center"/>
+                <TextBlock x:Name="VersionTitle" Grid.Row="3" Grid.Column="0" Text="Version:" VerticalAlignment="Center"/>
                 <ComboBox Margin="15" x:Name="VersionCombo" Grid.Column="1" Grid.Row="3" Height="30"
                         IsEnabled="False"
                         SelectionChanged="VersionCombo_SelectionChanged"/>

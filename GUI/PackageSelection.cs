@@ -12,6 +12,8 @@ namespace GUI
         string? PreviousVersion,
         string StokenData)
     {
+        public LegacyPackage? LegacyPackage { get; init; }
+
         public string Title
         {
             get
@@ -30,6 +32,9 @@ namespace GUI
                     "custom" => "Custom",
                     _ => Game
                 };
+
+                if (LegacyPackage != null)
+                    return $"{game} {Version} · {LegacyPackage.Channel} · {LegacyPackage.Name}";
 
                 string version = Version.EndsWith(".0") ? Version[..^2] : Version;
                 string diff = PreviousVersion == null ? "" : $" Δ{PreviousVersion}";
