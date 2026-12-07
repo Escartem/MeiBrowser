@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
@@ -23,6 +24,8 @@ namespace GUI.Views
         private string? selectedVersion;
         private string? selectedCategory;
         private string? selectedMode;
+        private Dispatch? legacyCatalog;
+        private CancellationTokenSource? legacyLookup;
 
         private string customSophonUrl = "";
         private string? currentPackageId;
@@ -88,8 +91,36 @@ namespace GUI.Views
             else TaskbarProgress.Clear();
         }
 
-        /// No scattered files :(
-        private static readonly HashSet<string> ScatteredUnavailable = new() { "hyg" };
+        private void CancelLegacyLookup()
+        {
+            if (legacyLookup == null) return;
+            legacyLookup.Cancel();
+            legacyLookup = null;
+            ShowLoading(false);
+        }
+
+        private async Task LoadLegacyAsync<T>(Func<CancellationToken, Task<T>> load, Action<T> show, string error)
+        {
+            CancelLegacyLookup();
+            using var request = new CancellationTokenSource();
+            legacyLookup = request;
+            ShowLoading(true);
+            try
+            {
+                var result = await load(request.Token);
+                if (!request.IsCancellationRequested) show(result);
+            }
+            catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+            catch (Exception ex) { if (!request.IsCancellationRequested) Report(error, ex); }
+            finally
+            {
+                if (legacyLookup == request)
+                {
+                    legacyLookup = null;
+                    ShowLoading(false);
+                }
+            }
+        }
 
         private void ResetGameCombo()
         {
@@ -105,8 +136,6 @@ namespace GUI.Views
 
             if (selectedMode == "Sophon")
                 source.Add(new("Custom Sophon URL", Icons.Custom, "custom"));
-            else
-                source.RemoveAll(g => ScatteredUnavailable.Contains(g.Id));
 
             GameCombo.ItemsSource = source;
         }
@@ -115,6 +144,18 @@ namespace GUI.Views
         private void ModeCombo_SelectionChanged(object? sender, SelectionChangedEventArgs e)
         {
             selectedMode = (ModeCombo.SelectedItem as ComboBoxItem)?.Content?.ToString();
+            CancelLegacyLookup();
+            legacyCatalog = null;
+            selectedCategory = null;
+            bool legacy = selectedMode == "Scattered Files";
+            Grid.SetRow(VersionTitle, legacy ? 2 : 3);
+            Grid.SetRow(VersionCombo, legacy ? 2 : 3);
+            Grid.SetRow(ServerTitle, legacy ? 3 : 2);
+            Grid.SetRow(ServerCombo, legacy ? 3 : 2);
+            ServerCombo.PlaceholderText = null;
+            VersionCombo.PlaceholderText = null;
+            ServerTitle.IsVisible = ServerCombo.IsVisible = true;
+            CustomSophonTitle.IsVisible = CustomSophonUrl.IsVisible = CheckSophonButton.IsVisible = false;
 
             ResetGameCombo();
             GameCombo.IsEnabled = true;
@@ -147,9 +188,23 @@ namespace GUI.Views
         {
             if (GameCombo.SelectedItem == null) return;
             selectedGame = ((GameOption)GameCombo.SelectedItem).Id;
+            CancelLegacyLookup();
+            legacyCatalog = null;
+            selectedCategory = null;
+            selectedServer = null;
+            selectedVersion = null;
 
             ServerCombo.ItemsSource = null;
             VersionCombo.ItemsSource = null;
+            ServerCombo.PlaceholderText = null;
+            VersionCombo.PlaceholderText = null;
+            ServerCombo.IsEnabled = false;
+            VersionCombo.IsEnabled = false;
+            CategoryCombo.IsEnabled = false;
+            CategoryCombo.ItemsSource = null;
+            DiffMode.IsChecked = false;
+            DiffMode.IsEnabled = false;
+            ConfirmButton.IsEnabled = false;
 
             CustomSophonTitle.IsVisible = false;
             CustomSophonUrl.IsVisible = false;
@@ -173,11 +228,9 @@ namespace GUI.Views
                 }
                 else
                 {
-                    ServerCombo.ItemsSource = new[]
-                    {
-                        new ComboBoxItem() { Content = "OS" },
-                        new ComboBoxItem() { Content = "CN" }
-                    };
+                    ServerCombo.ItemsSource = Utils.GetSophonServers(selectedGame)
+                        .Select(server => new ComboBoxItem { Content = server })
+                        .ToArray();
 
                     VersionCombo.IsEnabled = false;
                 }
@@ -185,30 +238,15 @@ namespace GUI.Views
             }
             else
             {
-                ShowLoading(true);
-                try
+                await LoadLegacyAsync(ct => Dispatch.GetCatalogAsync(selectedGame, ct), catalog =>
                 {
-                    var versions = await Dispatch.GetDispatchVersions(selectedGame!);
+                    legacyCatalog = catalog;
+                    var versions = catalog.Versions.ToArray();
                     VersionCombo.ItemsSource = versions;
-                    VersionCombo.IsEnabled = true;
-                }
-                catch (Exception ex)
-                {
-                    Report("Could not load the version list for this game.", ex);
-                }
-                finally
-                {
-                    ShowLoading(false);
-                }
+                    VersionCombo.IsEnabled = versions.Length > 0;
+                    VersionCombo.PlaceholderText = versions.Length == 0 ? "No legacy downloads found" : null;
+                }, "Could not load the legacy versions for this game.");
             }
-
-            CategoryCombo.IsEnabled = false;
-            CategoryCombo.ItemsSource = null;
-
-            DiffMode.IsChecked = false;
-            DiffMode.IsEnabled = false;
-
-            ConfirmButton.IsEnabled = false;
         }
 
         private async void CheckSophonButton_Click(object? sender, RoutedEventArgs e)
@@ -245,6 +283,24 @@ namespace GUI.Views
         {
             if (ServerCombo.SelectedItem == null) return;
             selectedServer = (ServerCombo.SelectedItem as ComboBoxItem)?.Content?.ToString();
+
+            if (selectedMode == "Scattered Files")
+            {
+                selectedCategory = null;
+                CategoryCombo.ItemsSource = null;
+                CategoryCombo.IsEnabled = false;
+                ConfirmButton.IsEnabled = false;
+                if (legacyCatalog is { } catalog && selectedVersion is { } version && selectedServer is { } channel)
+                    await LoadLegacyAsync(ct => catalog.GetPackageOptionsAsync(version, ct, channel), options =>
+                    {
+                        CategoryCombo.ItemsSource = options.Select(o => new ComboBoxItem
+                        {
+                            Content = o.Package.Name, IsEnabled = o.IsAvailable, Tag = o.IsAvailable ? o.Package : null
+                        }).ToArray();
+                        CategoryCombo.IsEnabled = options.Count > 0;
+                    }, "Could not check the legacy download URLs.");
+                return;
+            }
 
             VersionCombo.IsEnabled = false;
             CategoryCombo.IsEnabled = false;
@@ -294,34 +350,36 @@ namespace GUI.Views
             DiffMode.IsEnabled = false;
             ConfirmButton.IsEnabled = false;
 
+            if (selectedMode == "Scattered Files")
+            {
+                CancelLegacyLookup();
+                selectedServer = null;
+                selectedCategory = null;
+                var channels = legacyCatalog?.GetChannels(selectedVersion!)
+                    .Select(channel => new ComboBoxItem { Content = channel }).ToArray() ?? [];
+                ServerCombo.ItemsSource = channels;
+                ServerCombo.IsEnabled = channels.Length > 0;
+                ServerCombo.PlaceholderText = channels.Length == 0 ? "No recorded channels" : null;
+                if (channels.Length == 1) ServerCombo.SelectedIndex = 0;
+                return;
+            }
+
             ComboBoxItem[] packageItems;
 
             ShowLoading(true);
             try
             {
-                if (selectedMode == "Sophon")
+                var password = currentPassword;
+                if (selectedVersion!.EndsWith(" (pre-download)") && preDownloadPassword != null)
                 {
-                    var password = currentPassword;
-                    if (selectedVersion!.EndsWith(" (pre-download)") && preDownloadPassword != null)
-                    {
-                        password = preDownloadPassword;
-                    }
-                    var packages = selectedGame == "custom"
-                        ? await Meta.GetCustomPackages(customSophonUrl)
-                        : await Meta.GetPackages(selectedServer!, selectedVersion, currentPackageId!, password!);
-
-                    packageItems = packages.Select(p =>
-                        new ComboBoxItem() { Content = $"{p[1]} - {p[2]}", Tag = p[0] }
-                    ).ToArray();
+                    password = preDownloadPassword;
                 }
-                else
-                {
-                    List<string> packages = await Dispatch.GetPackages(selectedGame!, selectedVersion!);
-
-                    packageItems = packages.Select(p =>
-                        new ComboBoxItem() { Content = p, Tag = p.ToLower() }
-                    ).ToArray();
-                }
+                var packages = selectedGame == "custom"
+                    ? await Meta.GetCustomPackages(customSophonUrl)
+                    : await Meta.GetPackages(selectedServer!, selectedVersion, currentPackageId!, password!);
+                packageItems = packages.Select(p =>
+                    new ComboBoxItem() { Content = $"{p[1]} - {p[2]}", Tag = p[0] }
+                ).ToArray();
 
                 CategoryCombo.ItemsSource = packageItems;
                 CategoryCombo.IsEnabled = true;
@@ -340,7 +398,8 @@ namespace GUI.Views
         #region package selection
         private void CategoryCombo_SelectionChanged(object? sender, SelectionChangedEventArgs e)
         {
-            selectedCategory = (CategoryCombo.SelectedItem as ComboBoxItem)?.Tag as string;
+            var tag = CategoryCombo.SelectedItem is ComboBoxItem { IsEnabled: true } item ? item.Tag : null;
+            selectedCategory = tag is LegacyPackage package ? package.Id : tag as string;
             DiffMode.IsChecked = false;
             DiffMode.IsEnabled = false;
 
@@ -412,6 +471,7 @@ namespace GUI.Views
 
         private void ConfirmPublic()
         {
+            if (selectedCategory == null) return;
             string version = selectedMode == "Sophon" ? $"{selectedVersion}.0" : selectedVersion ?? "";
             string region = selectedGame == "custom" ? customSophonUrl : selectedServer ?? "";
 
@@ -423,10 +483,10 @@ namespace GUI.Views
                 selectedGame ?? "",
                 region,
                 version,
-                selectedCategory ?? "",
+                selectedCategory,
                 selectedMode ?? "Sophon",
                 previousVersion,
-                ""));
+                "") { LegacyPackage = (CategoryCombo.SelectedItem as ComboBoxItem)?.Tag as LegacyPackage });
         }
 
         private async void StokenFileButton_Click(object? sender, RoutedEventArgs e)

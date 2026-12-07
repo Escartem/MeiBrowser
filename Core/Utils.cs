@@ -42,6 +42,37 @@ namespace Core
             } }
         };
 
+        private sealed record Channel(string Region, Dictionary<string, (string LauncherId, string GameId)> Games);
+
+        private static readonly Dictionary<string, Channel> channels = new()
+        {
+            ["Bilibili"] = new("CN", new()
+            {
+                ["hk4e"] = ("umfgRO5gh5", "T2S0Gz4Dr2"),
+                ["hkrpg"] = ("6P5gHMNyK3", "EdtUqXfCHh"),
+                ["nap"] = ("xV0f4r1GT0", "HXAFlmYa17"),
+                ["hyg"] = ("OnWttnGuLD", "eZagW2Svyy")
+            }),
+            ["Epic"] = new("OS", new()
+            {
+                ["hk4e"] = ("8fANlj5K7I", "gopR6Cufr3"),
+                ["hkrpg"] = ("gGoJxKOusQ", "4ziysqXOQ8"),
+                ["nap"] = ("0hUu4SbmhI", "FUoEmzPdP3")
+            })
+        };
+
+        public static IEnumerable<string> GetSophonServers(string game) =>
+            sophonMap.Keys.Where(region => gameMap.ContainsKey((region, game)))
+                .Concat(channels.Where(c => c.Value.Games.ContainsKey(game)).Select(c => c.Key));
+
+        internal static Dictionary<string, string> GetSophonData(string server) =>
+            sophonMap[channels.TryGetValue(server, out var channel) ? channel.Region : server];
+
+        internal static (string LauncherId, string GameId) GetSophonIds(string game, string server) =>
+            channels.TryGetValue(server, out var channel)
+                ? channel.Games[game]
+                : (sophonMap[server]["launcherId"], gameMap[(server, game)]);
+
         public static string FormatSize(long bytes)
         {
             double value;

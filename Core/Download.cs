@@ -269,7 +269,7 @@ namespace Core
             DownloadOptions options,
             CancellationToken ct)
         {
-            string url = BuildFileUrl(downloadUrl, asset.AssetName);
+            string url = asset.SourceUrl ?? BuildFileUrl(downloadUrl, asset.AssetName);
             string partPath = filePath + PartSuffix;
             Console.WriteLine($"Downloading {asset.AssetName} from {url}");
 
