@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Core;
 
@@ -8,6 +10,30 @@ namespace GUI
     /// Shared by the file tree and by download sessions restored from a previous run
     public static class PackageLoader
     {
+        public static async Task<DownloadRequest> RestoreAsync(DownloadSession session, CancellationToken ct)
+        {
+            var selection = session.Selection!;
+            var wanted = session.AssetNames.ToHashSet(StringComparer.Ordinal);
+            List<SophonManifestAssetProperty> picked;
+            string url;
+            if (selection.Mode == "Sophon")
+            {
+                var loaded = await LoadAsync(selection);
+                url = loaded.DownloadUrl;
+                picked = loaded.Assets.Where(a => wanted.Contains(a.AssetName)).ToList();
+                if (picked.Count == 0)
+                    throw new InvalidOperationException("None of the saved files are in this package any more.");
+            }
+            else
+            {
+                var (manifest, root) = await Dispatch.RestoreFilesAsync(selection.Game, selection.Version,
+                    selection.CategoryId, selection.LegacyPackage, session.DownloadUrl, wanted, ct);
+                picked = manifest.Assets.ToList();
+                url = root;
+            }
+            return new DownloadRequest(picked, picked.Sum(a => Math.Max(0, a.AssetSize)), url, session.SourceTitle, selection);
+        }
+
         public static async Task<(List<SophonManifestAssetProperty> Assets, string DownloadUrl)> LoadAsync(
             PackageSelection selection)
         {

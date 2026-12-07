@@ -78,7 +78,7 @@ public partial class Dispatch
         // The Bilibili 1.4 launcher used channel 14/0 with SDK 3.5.0.
         const string buildRoot = "https://autopatchcn.bhsr.com/client/cn/20230926141222_ZKWHBONxYlx8PGYQ/";
         AddIndex("1.4.0", "Bilibili", buildRoot + "unzip");
-        Add("1.4.0", "Bilibili", "zip", "Full archive", new LegacyFile(buildRoot + "StarRail_1.4.0.zip",
+        AddFullArchive("1.4.0", "Bilibili", new LegacyFile(buildRoot + "StarRail_1.4.0.zip",
             18_289_024_858, "4d4073654720207497268308c2fba4f7"));
         const string patchRoot = "https://autopatchcn.bhsr.com/client/hkrpg_cn/28/";
         AddUpdate("1.4.0", "Bilibili", "1.3.0", new LegacyFile(patchRoot + "game_1.3.0_1.4.0_hdiff_cf0TAR8x7V6kC3Kt.zip",
@@ -99,7 +99,7 @@ public partial class Dispatch
             AddVoice("2.6.0", "OS", language, new LegacyFile(voiceRoot + Languages[language] + ".7z", Md5: checksum));
 
         // HoYoverse Help Center article 52306165052313 lists the standalone Epic build.
-        Add("3.0.0", "Epic", "zip", "Full archive",
+        AddFullArchive("3.0.0", "Epic",
             new LegacyFile("https://autopatchos.starrails.com/client/client/20250116222353_8F7qLy0G97T1junt/StarRail_3.0.0_epic.7z"));
     }
 
@@ -146,6 +146,13 @@ public partial class Dispatch
             Add(tag, channel, "files", "Files", new LegacyFile($"{root.TrimEnd('/')}/{name}") { Inferred = inferred });
     }
 
+    private void AddFullArchive(string? tag, string channel, params LegacyFile?[] files)
+    {
+        bool multipart = files.Length > 1 || files is [{ VolumePattern: not null }];
+        Add(tag, channel, multipart ? LegacyPackage.MultipartArchive : LegacyPackage.SingleArchive,
+            multipart ? "Full archive (multipart)" : "Full archive (single file)", files);
+    }
+
     private static LegacyFile? FileFrom(JToken? entry, string url = "url", string size = "size", string md5 = "md5")
     {
         if (entry?[url]?.Value<string>() is not { Length: > 0 } path) return null;
@@ -173,7 +180,7 @@ public partial class Dispatch
         if (ParseTag(tag) == null) return;
         AddIndex(tag, channel, (string?)major!["res_list_url"]);
         if (major["game_pkgs"] is JArray parts)
-            Add(tag, channel, "zip", "Full archive", parts.Select(p => FileFrom(p)).ToArray());
+            AddFullArchive(tag, channel, parts.Select(p => FileFrom(p)).ToArray());
         if (major["audio_pkgs"] is JArray voices)
             foreach (var voice in voices) AddVoice(tag, channel, (string?)voice["language"], FileFrom(voice));
         if (main["patches"] is JArray patches)
@@ -204,9 +211,9 @@ public partial class Dispatch
                     AddVoice(tag, "CN", language, new LegacyFile(new Uri(archive, label + ".zip").AbsoluteUri) { Inferred = true });
         }
         AddIndex(tag, "CN", scatter, inferred: string.IsNullOrWhiteSpace((string?)release["decompressed_path"]));
-        Add(tag, "CN", "zip", "Full archive", full);
+        AddFullArchive(tag, "CN", full);
         if (release["game"]?["segments"] is JArray parts)
-            Add(tag, "CN", "zip", "Full archive", parts.Select(p => FileFrom(p, md5: "checksum")).ToArray());
+            AddFullArchive(tag, "CN", parts.Select(p => FileFrom(p, md5: "checksum")).ToArray());
         if (release["voice"] is JObject voices)
             foreach (var voice in voices.Properties()) AddVoice(tag, "CN", voice.Name, FileFrom(voice.Value, md5: "checksum"));
         if (release["update"] is JObject patches)
@@ -224,9 +231,9 @@ public partial class Dispatch
         if (data["game"]?["latest"] is not JObject latest) return;
         string? tag = (string?)latest["version"];
         AddIndex(tag, channel, (string?)latest["decompressed_path"]);
-        Add(tag, channel, "zip", "Full archive", FileFrom(latest, "path", "package_size"));
+        AddFullArchive(tag, channel, FileFrom(latest, "path", "package_size"));
         if (latest["segments"] is JArray parts)
-            Add(tag, channel, "zip", "Full archive", parts.Select(p => FileFrom(p, "path", "package_size")).ToArray());
+            AddFullArchive(tag, channel, parts.Select(p => FileFrom(p, "path", "package_size")).ToArray());
         if (latest["voice_packs"] is JArray voices)
             foreach (var voice in voices) AddVoice(tag, channel, (string?)voice["language"], FileFrom(voice, "path", "package_size"));
         if (data["game"]?["diffs"] is JArray diffs)
@@ -259,7 +266,7 @@ public partial class Dispatch
         if (game == "nap")
         {
             // The V2 volumes contain the 1.0.1 client, even though their physical filenames still say 1.0.0.
-            Add("1.0.1", "OS", "zip", "Full archive", new LegacyFile("https://autopatchos.zenlesszonezero.com/package_download/op/client_app/os/download/20240705172854_AtlPxrNABnzrUyln/volumezip/ZenlessZoneZero_1.0.0_V_v2.zip.$4"));
+            AddFullArchive("1.0.1", "OS", new LegacyFile("https://autopatchos.zenlesszonezero.com/package_download/op/client_app/os/download/20240705172854_AtlPxrNABnzrUyln/volumezip/ZenlessZoneZero_1.0.0_V_v2.zip.$4"));
             AddUpdate("1.0.1", "OS", "1.0.0", new LegacyFile("https://autopatchos.zenlesszonezero.com/pclauncher/nap_global/game_1.0.0_1.0.1_diff_YzQyHCCajeQGxVEl.zip", 393_541_286));
         }
         foreach (var (version, hash) in builds)
@@ -315,14 +322,14 @@ public partial class Dispatch
         }
         AddIndex(tag, "OS", scatter, (string?)os["filesIndexOptions"]?["index"] ?? "pkg_version",
             inferred: version < ParseTag((string?)os["minVersion"]));
-        Add(tag, "OS", "zip", "Full archive", new LegacyFile(full));
+        AddFullArchive(tag, "OS", new LegacyFile(full));
         var folder = new Uri(new Uri(full), ".");
         if (game == "hkrpg" && cn?[tag]?["game"]?["segments"] is JArray { Count: > 0 })
         {
             var split = full.EndsWith("$4") ? full : full + ".$4";
-            if (split != full) Add(tag, "OS", "zip", "Full archive", new LegacyFile(split));
+            if (split != full) AddFullArchive(tag, "OS", new LegacyFile(split) { Inferred = true });
             if (folder.AbsolutePath.EndsWith("/PC/"))
-                Add(tag, "OS", "zip", "Full archive", new LegacyFile(split.Replace("/PC/", "/PC/download/")));
+                AddFullArchive(tag, "OS", new LegacyFile(split.Replace("/PC/", "/PC/download/")) { Inferred = true });
         }
         if (game == "nap" || (game == "hkrpg" && folder.AbsolutePath.EndsWith("/PC/download/")))
             folder = new Uri(folder, "../");
@@ -367,25 +374,32 @@ public partial class Dispatch
         return channelOrder.Where(recorded.Contains).Union(recorded);
     }
 
-    public async Task<List<LegacyPackageOption>> GetPackageOptionsAsync(string version, CancellationToken ct = default,
-        string? channel = null, string? id = null)
+    private async Task<IEnumerable<LegacyPackage>> GetCandidatesAsync(string version, string? channel, string? id, CancellationToken ct)
     {
-        var check = new LegacyAvailability(ct);
         var tag = ResolveTag(version);
         var archives = launcherArchives.Where(a => a.Key.Version == tag &&
             (channel == null || channel == a.Key.Channel));
         var snapshots = await Task.WhenAll(archives.SelectMany(a =>
             a.Value.Select(url => ReadArchivedPackages(a.Key.Version, a.Key.Channel, url, ct))));
-        var groups = snapshots.SelectMany(p => p).Concat(PackagesFor(version)).Where(p => (channel == null || p.Channel == channel) &&
+        return snapshots.SelectMany(p => p).Concat(PackagesFor(version)).Where(p => (channel == null || p.Channel == channel) &&
             (id == null || p.Id.Equals(id, StringComparison.OrdinalIgnoreCase) ||
+             p.IsFullArchive && (id.Equals("zip", StringComparison.OrdinalIgnoreCase) ||
+                                 id.Equals("Full archive", StringComparison.OrdinalIgnoreCase)) ||
              id.Equals("update", StringComparison.OrdinalIgnoreCase) && p.Id.StartsWith("update-") ||
-             p.Name.Equals(id, StringComparison.OrdinalIgnoreCase)))
-            .GroupBy(p => (p.Channel, p.Id));
+             p.Name.Equals(id, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    public async Task<List<LegacyPackageOption>> GetPackageOptionsAsync(string version, CancellationToken ct = default,
+        string? channel = null, string? id = null)
+    {
+        var check = new LegacyAvailability(ct);
+        var candidates = await GetCandidatesAsync(version, channel, id, ct);
+        var groups = candidates.GroupBy(p => (p.Channel, p.Id));
         var found = await Task.WhenAll(groups.Select(check.CheckOptions));
         return found.OfType<LegacyPackageOption>().OrderBy(o => o.Package.Id switch
         {
-            "files" => 0, "zip" => 1, var key when key.StartsWith("voice-") && !key.StartsWith("voice-update-") => 2,
-            "sdk" => 4, _ => 3
+            "files" => 0, LegacyPackage.SingleArchive => 1, LegacyPackage.MultipartArchive => 2,
+            var key when key.StartsWith("voice-") && !key.StartsWith("voice-update-") => 3, "sdk" => 5, _ => 4
         }).ThenByDescending(o => ParseTag(o.Package.Id[(o.Package.Id.LastIndexOf('-') + 1)..]))
           .ThenBy(o => o.Package.Id.StartsWith("voice-update-")).ToList();
     }
@@ -399,9 +413,38 @@ public partial class Dispatch
 
     public static async Task<List<string>> GetPackages(string game, string version) =>
         (await (await GetCatalogAsync(game)).GetPackageOptionsAsync(version, channel: "OS")).Select(o => o.Package)
-            .Select(p => p.Id.StartsWith("update-") ? "Update" : p.Id == "zip" ? "ZIP" : p.Name).Distinct().ToList();
+            .Select(p => p.Id.StartsWith("update-") ? "Update" : p.IsFullArchive ? "ZIP" : p.Name).Distinct().ToList();
 
-    // Older saved sessions used these three ids and always downloaded the OS package.
+    // Before channel selection, tasks saved the OS download URL and filenames but no package descriptor.
+    private static LegacyPackage? OriginalPackage(string id, string savedUrl, IReadOnlySet<string> names)
+    {
+        if (!Uri.TryCreate(savedUrl, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) return null;
+        var directory = new UriBuilder(uri) { Path = uri.AbsolutePath.TrimEnd('/') + "/" }.Uri;
+        if (id == "files") return new("OS", id, id, [new LegacyFile(new Uri(directory, "pkg_version").AbsoluteUri)]);
+        var direct = new LegacyFile(savedUrl);
+        if (names.Count == 1 && names.Contains(direct.FileName)) return new("OS", id, id, [direct]);
+        if (names.Any(n => n.Length == 0 || n is "." or ".." || n.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)) return null;
+        return new("OS", id, id, names.Order(StringComparer.Ordinal)
+            .Select(n => new LegacyFile(new Uri(directory, Uri.EscapeDataString(n)).AbsoluteUri)).ToArray());
+    }
+
+    public static async Task<(SophonManifestProto, string)> RestoreFilesAsync(string game, string version, string id,
+        LegacyPackage? savedPackage, string savedUrl, IReadOnlySet<string> names, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (names.Count == 0) throw new IOException("The task has no saved filenames.");
+        var check = new LegacyAvailability(ct);
+        var original = savedPackage ?? OriginalPackage(id.ToLowerInvariant(), savedUrl, names);
+        if (original != null && await check.TryRestore(original, names, useSavedMetadata: savedPackage != null) is { } restored)
+            return restored;
+
+        var catalog = await GetCatalogAsync(game, ct);
+        string channel = savedPackage?.Channel ?? "OS";
+        foreach (var candidate in await catalog.GetCandidatesAsync(version, channel, savedPackage?.Id ?? id, ct))
+            if (await check.TryRestore(candidate, names) is { } match) return match;
+        throw new IOException($"The original set of saved files could not be restored for {game} {version} ({channel}).");
+    }
+
     public static async Task<(SophonManifestProto, string)> GetFiles(string game, string version, string mode)
     {
         var catalog = await GetCatalogAsync(game);

@@ -123,16 +123,7 @@ namespace GUI.Views
             DownloadRequest request;
             try
             {
-                var (assets, url) = await PackageLoader.LoadAsync(session.Selection!);
-
-                var wanted = new HashSet<string>(session.AssetNames, StringComparer.Ordinal);
-                var picked = assets.Where(a => wanted.Contains(a.AssetName)).ToList();
-
-                if (picked.Count == 0)
-                    throw new InvalidOperationException("None of the saved files are in this package any more.");
-
-                request = new DownloadRequest(picked, picked.Sum(a => Math.Max(0, a.AssetSize)),
-                    url, session.SourceTitle, session.Selection!);
+                request = await PackageLoader.RestoreAsync(session, cancellation.Token);
             }
             catch (Exception ex) when (cancellation is not { IsCancellationRequested: true })
             {
