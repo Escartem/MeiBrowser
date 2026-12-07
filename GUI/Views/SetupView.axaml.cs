@@ -173,11 +173,9 @@ namespace GUI.Views
                 }
                 else
                 {
-                    ServerCombo.ItemsSource = new[]
-                    {
-                        new ComboBoxItem() { Content = "OS" },
-                        new ComboBoxItem() { Content = "CN" }
-                    };
+                    ServerCombo.ItemsSource = Utils.GetSophonServers(selectedGame)
+                        .Select(server => new ComboBoxItem { Content = server })
+                        .ToArray();
 
                     VersionCombo.IsEnabled = false;
                 }

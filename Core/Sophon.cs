@@ -10,9 +10,9 @@ namespace Core
 
         public static async Task<JObject> GetGameBranches(string game, string region)
         {
-            var gameId = Utils.gameMap[(region, game)];
-            var sophonData = Utils.sophonMap[region];
-            var metaUrl = $"{sophonData["apiBase"]}?launcher_id={sophonData["launcherId"]}&game_ids[]={gameId}";
+            var (launcherId, gameId) = Utils.GetSophonIds(game, region);
+            var sophonData = Utils.GetSophonData(region);
+            var metaUrl = $"{sophonData["apiBase"]}?launcher_id={launcherId}&game_ids[]={gameId}";
             Console.WriteLine(metaUrl);
             var metaJson = JObject.Parse(await client.GetStringAsync(metaUrl));
             return metaJson;
@@ -20,7 +20,7 @@ namespace Core
 
         public static async Task<JObject> GetBuild(string region, string packageId, string password, string version, bool preDownload=false)
         {
-            var sophonData = Utils.sophonMap[region];
+            var sophonData = Utils.GetSophonData(region);
             var branchName = preDownload ? "pre_download" : branch;
             var buildUrl =
                 $"{sophonData["sophonBase"]}?branch={branchName.Replace("_", "")}&package_id={packageId}&password={password}&plat_app={sophonData["platApp"]}";
