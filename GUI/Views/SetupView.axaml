@@ -102,7 +102,7 @@
                 </ComboBox>
 
                 <!-- Server -->
-                <TextBlock x:Name="ServerTitle" Grid.Row="2" Grid.Column="0" Text="Region:" VerticalAlignment="Center"/>
+                <TextBlock x:Name="ServerTitle" Grid.Row="2" Grid.Column="0" Text="Region / Channel:" VerticalAlignment="Center"/>
                 <ComboBox Margin="15" x:Name="ServerCombo" Grid.Column="1" Grid.Row="2" Height="30"
                         IsEnabled="False"
                         SelectionChanged="ServerCombo_SelectionChanged" />
